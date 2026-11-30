@@ -63,16 +63,47 @@
                     @endforeach
                 </div>
 
-                <div class="d-flex align-items-center justify-content-between mt-3">
+                <div class="mt-3 vstack gap-2" id="couponBox">
+                    <x-form-field name="coupon" label="Cupom" placeholder="Código" wire:model="coupon" />
+                    <x-btn variant="secondary" outline wire:click="applyCoupon" loading="applyCoupon">Aplicar</x-btn>
+
+                    @foreach($this->visibleCoupons as $applied)
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                            <div class="fw-semibold">{{ $applied['code'] }}</div>
+                            @if($applied['discount_cents'] !== null)
+                                <div class="text-nowrap">- R$ {{ number_format($applied['discount_cents'] / 100, 2, ',', '.') }}</div>
+                            @endif
+                            <x-btn variant="link" size="sm" class="text-danger" wire:click="removeCoupon('{{ $applied['code'] }}')">Tirar</x-btn>
+                        </div>
+                    @endforeach
+                </div>
+
+                <div class="d-flex align-items-start justify-content-between mt-3 gap-3">
                     <x-btn variant="danger" outline wire:click="clear">
                         Limpar carrinho
                     </x-btn>
 
-                    <div class="text-end">
-                        <div class="text-muted small">Subtotal</div>
-                        <div class="h5 mb-0">R$ {{ number_format($this->subtotalCents / 100, 2, ',', '.') }}</div>
+                    <div class="text-end vstack gap-1" id="cartTotals">
+                        <div>
+                            <div class="text-muted small">Subtotal</div>
+                            <div id="cartSubtotal">R$ {{ number_format($this->subtotalCents / 100, 2, ',', '.') }}</div>
+                        </div>
+                        <div>
+                            <div class="text-muted small">Desconto</div>
+                            <div id="cartDiscount">{{ ($this->discountCents > 0 ? '- ' : '').'R$ '.number_format($this->discountCents / 100, 2, ',', '.') }}</div>
+                        </div>
+                        <div>
+                            <div class="text-muted small">Total</div>
+                            <div class="h5 mb-0" id="cartProductTotal">R$ {{ number_format($this->productTotalCents / 100, 2, ',', '.') }}</div>
+                        </div>
                     </div>
                 </div>
+
+                @if($this->warnsFreeShipping)
+                    <div class="alert alert-info mt-3 mb-0" id="freeShippingNotice" role="status">
+                        A entrega fica grátis.
+                    </div>
+                @endif
 
                 @if($this->shortfallCents > 0)
                     <div class="alert alert-warning mt-3 mb-0" id="minimumOrderNotice" role="alert">
@@ -82,10 +113,10 @@
 
                 <div class="d-grid mt-3">
                     @if($this->shortfallCents > 0)
-                        <x-btn disabled aria-disabled="true">Ir para o checkout</x-btn>
+                        <x-btn disabled aria-disabled="true">Ir para a encomenda</x-btn>
                     @else
                         <x-btn :href="route('tenant.checkout', ['tenant' => $tenant->slug])">
-                            Ir para o checkout
+                            Ir para a encomenda
                         </x-btn>
                     @endif
                 </div>

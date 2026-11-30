@@ -36,7 +36,7 @@ class Show extends Component
 
         $this->order = Order::query()
             ->forTenant($tenant->id)
-            ->with('items')
+            ->with(['items', 'orderCoupons'])
             ->where('id', $orderId)
             ->firstOrFail();
 

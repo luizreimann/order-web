@@ -1,6 +1,6 @@
 <div class="container py-4">
     <div class="vstack gap-3">
-        <x-page-header title="Checkout" subtitle="Finalize sua encomenda">
+        <x-page-header title="Encomenda" subtitle="Finalize sua encomenda">
             <x-slot:actions>
                 <x-btn variant="secondary" outline :href="route('tenant.cart', ['tenant' => $tenant->slug])">
                     Voltar ao carrinho
@@ -294,16 +294,40 @@
                             <div class="vstack gap-2">
                                 <x-section-title>Resumo</x-section-title>
 
+                                @error('stock')
+                                    <div class="alert alert-warning mb-0">{{ $message }}</div>
+                                @enderror
+
                                 <div class="d-flex flex-column gap-2">
                                     @foreach($this->lines as $line)
                                         <div class="d-flex align-items-start justify-content-between">
                                             <div>
                                                 <div class="fw-semibold">{{ $line['product']->name }}</div>
-                                                <div class="text-muted small">{{ $line['qty'] }}x</div>
+                                                <div class="text-muted small d-flex align-items-center gap-2">
+                                                    <span>{{ $line['qty'] }}x</span>
+                                                    <x-btn variant="secondary" outline size="sm" wire:click="decrement('{{ $line['product_id'] }}')">-</x-btn>
+                                                    <x-btn variant="secondary" outline size="sm" wire:click="increment('{{ $line['product_id'] }}')">+</x-btn>
+                                                    <x-btn variant="link" size="sm" class="text-danger" wire:click="remove('{{ $line['product_id'] }}')">Remover</x-btn>
+                                                </div>
                                             </div>
                                             <div class="text-end">
                                                 R$ {{ number_format($line['total_cents'] / 100, 2, ',', '.') }}
                                             </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+
+                                <div class="mt-2 vstack gap-2" id="couponBox">
+                                    <x-form-field name="coupon" label="Cupom" placeholder="Código" wire:model="coupon" />
+                                    <x-btn variant="secondary" outline wire:click="applyCoupon" loading="applyCoupon">Aplicar</x-btn>
+
+                                    @foreach($this->visibleCoupons as $applied)
+                                        <div class="d-flex align-items-center justify-content-between gap-2">
+                                            <div class="fw-semibold">{{ $applied['code'] }}</div>
+                                            @if($applied['discount_cents'] !== null)
+                                                <div class="text-nowrap">- R$ {{ number_format($applied['discount_cents'] / 100, 2, ',', '.') }}</div>
+                                            @endif
+                                            <x-btn variant="link" size="sm" class="text-danger" wire:click="removeCoupon('{{ $applied['code'] }}')">Tirar</x-btn>
                                         </div>
                                     @endforeach
                                 </div>
@@ -314,14 +338,19 @@
                             <div class="vstack gap-1" id="orderSummaryTotals">
                                 <div class="d-flex align-items-center justify-content-between">
                                     <div class="text-muted">Subtotal</div>
-                                    <div>R$ {{ number_format($this->subtotalCents / 100, 2, ',', '.') }}</div>
+                                    <div id="checkoutSubtotal">R$ {{ number_format($this->subtotalCents / 100, 2, ',', '.') }}</div>
+                                </div>
+
+                                <div class="d-flex align-items-center justify-content-between">
+                                    <div class="text-muted">Desconto</div>
+                                    <div id="discountAmount">{{ ($this->discountCents > 0 ? '- ' : '').'R$ '.number_format($this->discountCents / 100, 2, ',', '.') }}</div>
                                 </div>
 
                                 @php($quote = $this->quote)
-                                @if($quote !== null && ($quote->feeCents > 0 || $quote->feeKind === 'free'))
+                                @if($quote !== null && ($this->chargedFeeCents > 0 || $quote->feeKind === 'free' || $this->deliveryFeeWaived))
                                     <div class="d-flex align-items-center justify-content-between" id="feeLine">
                                         <div class="text-muted">
-                                            @if($quote->feeKind === 'free')
+                                            @if($quote->feeKind === 'free' || $this->deliveryFeeWaived)
                                                 Entrega grátis
                                             @elseif($quote->type->isDelivery())
                                                 Taxa de entrega @if($quote->regionName)<span class="small">({{ $quote->regionName }})</span>@endif
@@ -329,7 +358,7 @@
                                                 Taxa de retirada
                                             @endif
                                         </div>
-                                        <div>R$ {{ number_format($quote->feeCents / 100, 2, ',', '.') }}</div>
+                                        <div id="feeAmount">R$ {{ number_format($this->chargedFeeCents / 100, 2, ',', '.') }}</div>
                                     </div>
                                 @elseif($this->isDelivery && count($this->regions) > 0 && $quote === null)
                                     <div class="text-body-secondary small" id="feePending">Escolha o bairro para ver a taxa de entrega.</div>
@@ -742,14 +771,16 @@
     }
 
     // Cobrança aceita pelo servidor: pedido criado, estoque baixado, carrinho virou pedido.
+    // `free`: total zero, o mesmo fim, sem Pix e sem Brick.
     function accepted(json) {
-        const poi = json.point_of_interaction && typeof json.point_of_interaction === 'object' ? json.point_of_interaction : {};
+        const free = json.free === true;
+        const poi = !free && json.point_of_interaction && typeof json.point_of_interaction === 'object' ? json.point_of_interaction : {};
 
         panel = {
             orderNumber: json.order_number !== undefined ? json.order_number : null,
-            amount: activePayload ? activePayload.amount : null,
+            amount: free ? 0 : (activePayload ? activePayload.amount : null),
             td: poi.transaction_data && typeof poi.transaction_data === 'object' ? poi.transaction_data : {},
-            isPix: !!activePayload && activePayload.flow === 'direct',
+            isPix: !free && !!activePayload && activePayload.flow === 'direct',
             modal: false,
             modalOpen: false,
             expiresAt: null,
@@ -758,12 +789,12 @@
         };
         // O Pix aparece no modal; sem o Modal do Bootstrap (script não carregou) cai no painel da página.
         panel.modal = panel.isPix && getPixModal() !== null;
-        applyTiming(json);
+        if (!free) applyTiming(json);
 
         unmountBrick(); // some com os campos do cartão
         showResult();
 
-        if (json.status === 'approved') {
+        if (free || json.status === 'approved') {
             renderPanel('paid');
             return;
         }

@@ -144,6 +144,10 @@ class StorefrontFormValidationMarkupTest extends TestCase
         $html = $this->placeOrder($updates);
 
         $this->assertMarked($html, $id);
+        if ($id === 'customerNameInput') {
+            $this->assertStringContainsString('O campo nome é obrigatório.', $html);
+            $this->assertStringNotContainsString('field is required', $html);
+        }
         $this->assertSame(1, $this->countNodes($html, '//*[contains(@class,"is-invalid")]'));
         $this->assertSame(1, $this->countNodes($html, '//div[contains(@class,"invalid-feedback")]'));
         $this->assertSame(1, $this->countNodes($html, "//label[@for='{$id}']"));

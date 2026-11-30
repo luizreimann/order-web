@@ -37,7 +37,7 @@
                     </div>
 
                     <div>
-                        <x-form-field type="email" name="email" label="Email" wire:model="email" />
+                        <x-form-field type="email" name="email" label="E-mail" wire:model="email" />
                     </div>
 
                     <div>

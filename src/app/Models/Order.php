@@ -61,6 +61,12 @@ class Order extends Model implements TenantScoped
         return $this->hasMany(OrderItem::class);
     }
 
+    /** @return HasMany<OrderCoupon, $this> */
+    public function orderCoupons(): HasMany
+    {
+        return $this->hasMany(OrderCoupon::class)->orderBy('position');
+    }
+
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);

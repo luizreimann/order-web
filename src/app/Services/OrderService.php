@@ -5,12 +5,15 @@ namespace App\Services;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Exceptions\BelowMinimumOrderException;
+use App\Exceptions\CouponException;
 use App\Exceptions\EmptyCartException;
 use App\Exceptions\FulfillmentException;
 use App\Exceptions\InsufficientStockException;
 use App\Exceptions\SchedulingException;
+use App\Models\Coupon;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\OrderCoupon;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Tenant;
@@ -26,14 +29,18 @@ class OrderService
 
     private SchedulingService $scheduling;
 
+    private CouponService $coupons;
+
     public function __construct(
         ?CartService $cart = null,
         ?FulfillmentService $fulfillment = null,
         ?SchedulingService $scheduling = null,
+        ?CouponService $coupons = null,
     ) {
         $this->cart = $cart ?? new CartService;
         $this->fulfillment = $fulfillment ?? new FulfillmentService;
         $this->scheduling = $scheduling ?? new SchedulingService;
+        $this->coupons = $coupons ?? new CouponService;
     }
 
     /**
@@ -44,14 +51,18 @@ class OrderService
      * postal_code). SÓ isso vem do cliente: taxa, mínimo e total são sempre recalculados aqui.
      * `$schedule`: `date` e `option` (`kind`, `start`, `end`). O `label` do cliente não é gravado.
      * Com o agendamento desligado, a data enviada é ignorada.
+     * `$couponCodes`: códigos que o chamador leu em `CartService`, na ordem da sessão. Não vêm
+     * do array de cliente.
      *
      * @param  array{type?: string|null, region_id?: string|null, address?: array<string, mixed>}  $fulfillment
      * @param  array<string, mixed>  $schedule
+     * @param  list<string>  $couponCodes
      *
      * @throws EmptyCartException carrinho sem nada para comprar
      * @throws BelowMinimumOrderException subtotal abaixo do pedido mínimo da loja
      * @throws FulfillmentException tipo não oferecido, bairro ou endereço inválidos
      * @throws SchedulingException dia ausente, fechado, sem vaga ou opção que não está cadastrada
+     * @throws CouponException código recusado; nada do pedido fica gravado
      * @throws InsufficientStockException produto com `track_inventory` sem saldo
      */
     public function createFromCart(
@@ -62,8 +73,9 @@ class OrderService
         array $paymentMeta = [],
         array $fulfillment = [],
         array $schedule = [],
+        array $couponCodes = [],
     ): Order {
-        return DB::transaction(function () use ($tenant, $customerData, $cart, $paymentMethod, $paymentMeta, $fulfillment, $schedule) {
+        return DB::transaction(function () use ($tenant, $customerData, $cart, $paymentMethod, $paymentMeta, $fulfillment, $schedule, $couponCodes) {
             // ANTES de resolver o cliente (que grava): carrinho sem nada para comprar não vira pedido.
             $lines = $this->resolveCartLines($tenant, $cart);
 
@@ -94,6 +106,39 @@ class OrderService
 
             $confirmed = $this->scheduling->confirm($tenant, $products, $schedule);
 
+            // Cupom depois do dia e antes de qualquer escrita. Trava as linhas em ordem de id
+            // e conta de novo; o lock do produto fica depois, na baixa. A cotação da loja não
+            // é mutada: `meta.fulfillment` continua o snapshot de antes do desconto.
+            $rawPhone = trim((string) ($customerData['phone'] ?? ''));
+            $orderPhone = $rawPhone === '' ? null : $rawPhone;
+            $canonicalPhone = Phone::isValid($orderPhone) ? Phone::normalize($orderPhone) : null;
+            $lockedCouponIds = $this->lockCouponIdsByCode($tenant, $couponCodes);
+            $phoneByCoupon = [];
+
+            foreach ($lockedCouponIds as $couponId) {
+                $phoneByCoupon[$couponId] = $canonicalPhone;
+            }
+
+            $couponQuote = $this->coupons->quote(
+                $tenant,
+                $lines,
+                $couponCodes,
+                $quote->type,
+                $quote->feeCents,
+                $orderPhone,
+                $this->couponUseCounts($tenant->id, $phoneByCoupon),
+            );
+
+            if ($couponQuote['rejected'] !== []) {
+                $rejected = $couponQuote['rejected'][0];
+                throw CouponException::field('coupon', $rejected['message'], $rejected['code']);
+            }
+
+            $couponIds = $this->couponIdsByCode($tenant, $couponQuote['coupons']);
+            $discountCents = $couponQuote['discount_cents'];
+            $chargedFeeCents = $couponQuote['fee_cents'];
+            $totalCents = $subtotalCents - $discountCents + $chargedFeeCents;
+
             $customer = $this->resolveCustomer($tenant, $customerData);
 
             // ANTES de Order::create: se faltar estoque falha cedo e o contador de pedidos
@@ -117,7 +162,8 @@ class OrderService
                 'tenant_id' => $tenant->id,
                 'customer_id' => $customer->id,
                 'status' => OrderStatus::PENDING,
-                'payment_status' => PaymentStatus::UNPAID,
+                // Total zero nasce pago: não há o que cobrar. Acima de zero segue unpaid.
+                'payment_status' => $totalCents === 0 ? PaymentStatus::PAID : PaymentStatus::UNPAID,
                 'payment_method' => $paymentMethod,
                 'customer_name' => $customerData['name'] ?? $customer->name,
                 'customer_phone' => $customerData['phone'] ?? $customer->phone,
@@ -125,14 +171,14 @@ class OrderService
                 'scheduled_for' => $scheduledFor,
                 'scheduled_on' => $scheduledOn,
                 'subtotal_cents' => $subtotalCents,
-                'discount_cents' => 0,
-                // Taxa do recebimento escolhido: de entrega (região/padrão) ou de retirada. O tipo e a
-                // origem ficam em `meta.fulfillment`.
-                'delivery_fee_cents' => $quote->feeCents,
-                'total_cents' => $quote->totalCents($subtotalCents),
+                'discount_cents' => $discountCents,
+                // Taxa já com frete grátis do cupom. A origem, antes do cupom, fica em `meta.fulfillment`.
+                'delivery_fee_cents' => $chargedFeeCents,
+                'total_cents' => $totalCents,
                 'meta' => $meta,
             ] + $address);
 
+            $this->storeOrderCoupons($tenant, $order, $couponQuote['coupons'], $couponIds, $canonicalPhone);
             $this->createOrderItems($tenant, $order, $lines, $trackedProductIds);
 
             return $order;
@@ -296,8 +342,15 @@ class OrderService
      * Com `scheduled_on`, entrar ou sair de `cancelled` toma o lock da vaga. Reabrir
      * no limite lança antes do estoque e antes do `save`. Sem dia, a vaga não entra.
      *
+     * Ao sair de `cancelled`, depois do lock do pedido e antes do estoque, trava os
+     * cupons que ainda têm `coupon_id`, em ordem de id. A contagem não inclui este
+     * pedido cancelado. No limite do cupom ou do telefone, lança no campo `status`
+     * e nada muda. `coupon_id` null não bloqueia. Não refaz vigência, rascunho,
+     * gasto, oferta, produto, categoria nem telefone: o desconto gravado fica.
+     *
      * O aviso de status sai daqui, depois do commit, com `sender=tenant`. Falha não desfaz o status.
      *
+     * @throws CouponException ao reabrir acima do limite do cupom ou do telefone
      * @throws SchedulingException ao reabrir um dia que já está no limite
      * @throws InsufficientStockException ao reativar sem saldo
      */
@@ -321,6 +374,10 @@ class OrderService
                     $scheduledOn,
                     $wasCancelled && ! $willBeCancelled,
                 );
+            }
+
+            if ($wasCancelled && ! $willBeCancelled) {
+                $this->guardCouponLimitsOnReopen($current);
             }
 
             if (! $wasCancelled && $willBeCancelled) {
@@ -419,6 +476,205 @@ class OrderService
                 ->forTenant($order->tenant_id)
                 ->whereIn('id', $items->pluck('id'))
                 ->update(['stock_released_at' => null]);
+        }
+    }
+
+    /**
+     * Trava os cupons dos códigos, em ordem de id, para a contagem do limite caber
+     * na mesma transação do pedido. Quem não existe não trava: a cotação recusa.
+     *
+     * @param  list<string>  $codes
+     * @return list<string>
+     */
+    private function lockCouponIdsByCode(Tenant $tenant, array $codes): array
+    {
+        $codes = $this->normalizedCouponCodes($codes);
+
+        if ($codes === []) {
+            return [];
+        }
+
+        $ids = [];
+
+        foreach (Coupon::query()
+            ->forTenant($tenant->id)
+            ->whereIn('code', $codes)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->pluck('id') as $id) {
+            $ids[] = (string) $id;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @param  list<string>  $codes
+     * @return list<string>
+     */
+    private function normalizedCouponCodes(array $codes): array
+    {
+        $normalized = [];
+
+        foreach ($codes as $code) {
+            $code = strtoupper(trim($code));
+
+            if ($code !== '') {
+                $normalized[$code] = $code;
+            }
+        }
+
+        return array_values($normalized);
+    }
+
+    /**
+     * Pedidos não cancelados, por id do cupom. Chame depois do `lockForUpdate`.
+     * `uses` é o total; `phone` é o daquele telefone canônico, se houver.
+     *
+     * @param  array<string, string|null>  $phoneByCouponId
+     * @return array<string, array{uses: int, phone: int}>
+     */
+    private function couponUseCounts(string $tenantId, array $phoneByCouponId): array
+    {
+        if ($phoneByCouponId === []) {
+            return [];
+        }
+
+        $lines = OrderCoupon::query()
+            ->forTenant($tenantId)
+            ->whereIn('coupon_id', array_keys($phoneByCouponId))
+            ->whereHas('order', fn ($query) => $query->where('status', '!=', OrderStatus::CANCELLED->value))
+            ->get(['coupon_id', 'customer_phone']);
+
+        $usages = [];
+
+        foreach ($lines as $line) {
+            $id = $line->coupon_id;
+
+            if (! is_string($id) || $id === '' || ! array_key_exists($id, $phoneByCouponId)) {
+                continue;
+            }
+
+            $uses = ($usages[$id]['uses'] ?? 0) + 1;
+            $phoneUses = $usages[$id]['phone'] ?? 0;
+            $phone = $phoneByCouponId[$id];
+
+            if ($phone !== null && $line->customer_phone === $phone) {
+                $phoneUses++;
+            }
+
+            $usages[$id] = ['uses' => $uses, 'phone' => $phoneUses];
+        }
+
+        return $usages;
+    }
+
+    /**
+     * Reabrir só cabe se o limite do cupom e o daquele telefone ainda comportam
+     * este pedido. Cupom já apagado (`coupon_id` null) não entra.
+     *
+     * @throws CouponException
+     */
+    private function guardCouponLimitsOnReopen(Order $order): void
+    {
+        $lines = OrderCoupon::query()
+            ->forTenant($order->tenant_id)
+            ->where('order_id', $order->id)
+            ->whereNotNull('coupon_id')
+            ->get(['coupon_id', 'customer_phone']);
+
+        /** @var array<string, string|null> $phoneByCoupon */
+        $phoneByCoupon = [];
+
+        foreach ($lines as $line) {
+            $id = $line->coupon_id;
+
+            if (! is_string($id) || $id === '') {
+                continue;
+            }
+
+            $stored = $line->customer_phone;
+            $phoneByCoupon[$id] = is_string($stored) && $stored !== '' ? $stored : null;
+        }
+
+        if ($phoneByCoupon === []) {
+            return;
+        }
+
+        $coupons = Coupon::query()
+            ->forTenant($order->tenant_id)
+            ->whereIn('id', array_keys($phoneByCoupon))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        $counts = $this->couponUseCounts($order->tenant_id, $phoneByCoupon);
+
+        foreach ($coupons as $coupon) {
+            $id = (string) $coupon->id;
+            $message = $this->coupons->limitMessage($coupon, $counts[$id] ?? ['uses' => 0, 'phone' => 0]);
+
+            if ($message !== null) {
+                throw CouponException::field('status', $message);
+            }
+        }
+    }
+
+    /**
+     * @param  list<array{code: string, discount_cents: int, free_shipping: bool}>  $accepted
+     * @return array<string, string>
+     *
+     * @throws CouponException o código aceito não está mais na loja
+     */
+    private function couponIdsByCode(Tenant $tenant, array $accepted): array
+    {
+        if ($accepted === []) {
+            return [];
+        }
+
+        $codes = [];
+
+        foreach ($accepted as $row) {
+            $codes[] = $row['code'];
+        }
+
+        $ids = Coupon::query()
+            ->forTenant($tenant->id)
+            ->whereIn('code', array_values(array_unique($codes)))
+            ->pluck('id', 'code');
+
+        $map = [];
+
+        foreach ($codes as $code) {
+            $id = $ids->get($code);
+
+            if (! is_string($id) || $id === '') {
+                throw CouponException::field('coupon', 'não encontrado', $code);
+            }
+
+            $map[$code] = $id;
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param  list<array{code: string, discount_cents: int, free_shipping: bool}>  $accepted
+     * @param  array<string, string>  $couponIds
+     */
+    private function storeOrderCoupons(Tenant $tenant, Order $order, array $accepted, array $couponIds, ?string $phone): void
+    {
+        foreach ($accepted as $position => $row) {
+            OrderCoupon::create([
+                'tenant_id' => $tenant->id,
+                'order_id' => $order->id,
+                'coupon_id' => $couponIds[$row['code']],
+                'code' => $row['code'],
+                'discount_cents' => $row['discount_cents'],
+                'free_shipping' => $row['free_shipping'],
+                'customer_phone' => $phone,
+                'position' => $position,
+            ]);
         }
     }
 

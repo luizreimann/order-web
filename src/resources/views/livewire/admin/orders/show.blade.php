@@ -57,6 +57,16 @@
                                 <div class="text-body-secondary">Desconto</div>
                                 <div>R$ {{ number_format($order->discount_cents / 100, 2, ',', '.') }}</div>
                             </div>
+                            @if($order->orderCoupons->isNotEmpty())
+                                <div id="orderCoupons" class="vstack gap-1 mt-1">
+                                    @foreach($order->orderCoupons as $couponLine)
+                                        <div class="d-flex justify-content-between small">
+                                            <div class="text-body-secondary">{{ $couponLine->code }}</div>
+                                            <div>R$ {{ number_format($couponLine->discount_cents / 100, 2, ',', '.') }}</div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
                             @if($order->delivery_fee_cents > 0 || $order->fulfillment_type?->isDelivery())
                                 <div class="d-flex justify-content-between">
                                     <div class="text-body-secondary">{{ $order->fulfillment_type?->isDelivery() ? 'Taxa de entrega' : 'Taxa de retirada' }}</div>

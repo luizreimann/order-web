@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Database;
 
+use App\Models\Coupon;
 use App\Models\Order;
+use App\Models\OrderCoupon;
 use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
@@ -39,6 +41,10 @@ class MonetaryColumnsTest extends TestCase
             'payments.amount_cents' => ['payments', 'amount_cents'],
             'products.price_cents' => ['products', 'price_cents'],
             'products.compare_at_cents' => ['products', 'compare_at_cents'],
+            'coupons.amount_cents' => ['coupons', 'amount_cents'],
+            'coupons.minimum_subtotal_cents' => ['coupons', 'minimum_subtotal_cents'],
+            'coupons.maximum_subtotal_cents' => ['coupons', 'maximum_subtotal_cents'],
+            'order_coupons.discount_cents' => ['order_coupons', 'discount_cents'],
         ];
     }
 
@@ -112,8 +118,18 @@ class MonetaryColumnsTest extends TestCase
     {
         $tenant = Tenant::factory()->create();
         $order = Order::factory()->create(['tenant_id' => $tenant->id]);
+        $coupon = Coupon::factory()->create(['tenant_id' => $tenant->id]);
+        $orderCoupon = OrderCoupon::query()->create([
+            'tenant_id' => $tenant->id,
+            'order_id' => $order->id,
+            'coupon_id' => $coupon->id,
+            'code' => $coupon->code,
+            'discount_cents' => 100,
+            'free_shipping' => false,
+            'position' => 0,
+        ]);
 
-        $this->assertSqlState(self::SQLSTATE_CHECK_VIOLATION, function () use ($table, $column, $tenant, $order) {
+        $this->assertSqlState(self::SQLSTATE_CHECK_VIOLATION, function () use ($table, $column, $tenant, $order, $coupon, $orderCoupon) {
             match ($table) {
                 'orders' => $order->newQuery()->whereKey($order->id)->update([$column => -1]),
                 'order_items' => OrderItem::query()->create([
@@ -123,6 +139,8 @@ class MonetaryColumnsTest extends TestCase
                     'tenant_id' => $tenant->id, 'order_id' => $order->id, $column => -1,
                 ]),
                 'products' => Product::factory()->create(['tenant_id' => $tenant->id, $column => -1]),
+                'coupons' => $coupon->newQuery()->whereKey($coupon->id)->update([$column => -1]),
+                'order_coupons' => $orderCoupon->newQuery()->whereKey($orderCoupon->id)->update([$column => -1]),
                 default => $this->fail("tabela inesperada: {$table}"),
             };
         }, "{$table}.{$column} aceitou valor negativo");

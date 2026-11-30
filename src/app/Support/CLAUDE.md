@@ -5,6 +5,7 @@ Gaveta. Este arquivo é o índice dela: qualquer edição aqui carrega o arquivo
 | Arquivo | Regra que mora aqui |
 |---|---|
 | `Money` | Única conversão real → centavos. `toCents` devolve null se não entender; não vira 0. "1.250" sem vírgula é inválido. Float arredonda ao centavo. Teto `MAX_CENTS`. |
+| `Percent` | Única conversão de texto de porcentagem → pontos-base. 100% = 10000. Não entendeu, devolve null; não vira 0. |
 | `Phone` | Único normalizador. Canônico = só dígitos, sem DDI 55 quando o número é brasileiro de 12 ou 13 dígitos e o DDD é 11–99. DDD 55 (10 ou 11 dígitos) não perde o prefixo. `isValid`: 10 ou 11, DDD sem zero, `+` só se for `+55`. `format`: `(11) 3333-4444` ou `(11) 99999-9999`; outro comprimento devolve os dígitos. `display`: se `isValid`, `format`; senão o texto gravado (`format` sem dígito é vazio). |
 | `TenantContext` | Tenant da execução. Binding scoped. Três estados e o que cada um filtra: `src/app/Models/CLAUDE.md`. |
 | `FulfillmentQuote` | Cotação imutável. Quem calcula é `FulfillmentService` (`src/app/Services/CLAUDE.md`). `snapshot()` vai para `orders.meta.fulfillment`. |
@@ -26,9 +27,9 @@ A lista é `AdminNavigation::definition()`. `<x-admin-nav>` desenha. O layout e 
 
 `sidebar` no desktop, `offcanvas` no celular (ids com sufixo `Mobile`). Outro `mode` lança. Link do offcanvas sem `data-bs-dismiss`: o Bootstrap cancela o clique. O admin não usa `wire:navigate`.
 
-`can` null: visível para quem passou de `tenant.auth`. Só Pagamentos (`managePaymentMethods`) e URL/Slug (`updateSlug`) filtram. Grupo vazio some. Esconder não autoriza a rota. Item sem `can` continua no menu mesmo que a tela responda 403.
+`can` null: visível para quem passou de `tenant.auth`. Só Cupons (`manageCatalog`), Pagamentos (`managePaymentMethods`) e URL/Slug (`updateSlug`) filtram. Grupo vazio some. Esconder não autoriza a rota. Item sem `can` continua no menu mesmo que a tela responda 403.
 
-`active` vazio destaca só a rota do link. Pedidos, clientes, produtos, categorias e vitrines usam `tenant.admin.{recurso}.*`. Chaves de id, sem acento: `Operacao`, `Catalogo`, `Config`. Pausa e sair não estão aqui: `<x-admin-store-actions>` e `<x-admin-account>`.
+`active` vazio destaca só a rota do link. Pedidos, clientes, produtos, categorias, vitrines e cupons usam `tenant.admin.{recurso}.*`. Chaves de id, sem acento: `Operacao`, `Catalogo`, `Config`. Pausa e sair não estão aqui: `<x-admin-store-actions>` e `<x-admin-account>`.
 
 ## Como Usar
 

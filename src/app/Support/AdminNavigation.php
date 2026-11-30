@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Gate;
  * Para adicionar/mover/remover um item de menu, edite só {@see self::definition()}:
  *
  *   new AdminNavItem('Cupons', 'tenant.admin.coupons.index', 'fa-solid fa-ticket',
- *       active: ['tenant.admin.coupons.*'], can: 'manageCoupons')
+ *       active: ['tenant.admin.coupons.*'], can: 'manageCatalog')
  *
  * `can` é uma ability do Gate (policy) checada contra o tenant atual — o mesmo que o `@can`
  * fazia no Blade. Item sem permissão não é renderizado (e um grupo sem itens some).
@@ -47,6 +47,7 @@ class AdminNavigation
                 new AdminNavItem('Produtos', 'tenant.admin.products.index', 'fa-solid fa-box', active: ['tenant.admin.products.*']),
                 new AdminNavItem('Categorias', 'tenant.admin.categories.index', 'fa-solid fa-tags', active: ['tenant.admin.categories.*']),
                 new AdminNavItem('Vitrines', 'tenant.admin.showcases.index', 'fa-solid fa-window-restore', active: ['tenant.admin.showcases.*']),
+                new AdminNavItem('Cupons', 'tenant.admin.coupons.index', 'fa-solid fa-ticket', active: ['tenant.admin.coupons.*'], can: 'manageCatalog'),
             ]),
 
             new AdminNavSection('Config', 'Configurações', 'fa-solid fa-gear', [

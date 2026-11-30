@@ -8,6 +8,8 @@ Papel novo: só `Role::permissions()`. As policies não conhecem papel.
 
 Três status, e não se misturam. Colunas e o efeito no pedido: `src/app/Models/CLAUDE.md` e `src/app/Services/CLAUDE.md`.
 
+`CouponStatus` e `CouponDiscountType` não são status de pedido nem de pagamento.
+
 `OrderStatus`, `PaymentStatus` e `GatewayPaymentStatus` têm `label()` e `variant()` para `<x-status-badge>`. Variantes usadas: success, warning, info, secondary. Cancelado, recusado e reembolsado são secondary, não danger.
 
 ## Como Usar

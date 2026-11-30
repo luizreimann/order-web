@@ -45,7 +45,7 @@ class BrandingAndTitlesTest extends TestCase
 
     public function test_checkout_title_is_page_dash_tenant(): void
     {
-        $this->assertSame(['Checkout - Carol Doces'], $this->titles($this->get('/carol/checkout')->getContent()));
+        $this->assertSame(['Encomenda - Carol Doces'], $this->titles($this->get('/carol/checkout')->getContent()));
     }
 
     public function test_cart_title_is_page_dash_tenant(): void

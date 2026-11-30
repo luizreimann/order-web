@@ -1,6 +1,6 @@
 # Providers
 
-`AppServiceProvider` é o único.
+`AppServiceProvider` é o único. A validação fala português (`lang/pt_BR/validation.php`) mesmo com `APP_LOCALE=en`.
 
 `TenantContext` é `scoped`: uma instância por request ou job, sem vazar no Octane. `PaymentGatewayManager` é singleton (fábricas, sem dado de request).
 

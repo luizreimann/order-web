@@ -122,7 +122,7 @@
 
                 <x-card muted>
                     <div class="vstack gap-3">
-                        <x-section-title>Preview do Checkout</x-section-title>
+                        <x-section-title>Prévia da encomenda</x-section-title>
                         <div class="bg-body rounded p-3 border">
                             @forelse($this->enabledMethods as $method)
                                 <div class="mb-2">

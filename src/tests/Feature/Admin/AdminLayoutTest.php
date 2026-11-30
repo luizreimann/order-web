@@ -27,6 +27,7 @@ class AdminLayoutTest extends TestCase
         ['Produtos', '/tenant-a/admin/produtos', 'fa-solid fa-box'],
         ['Categorias', '/tenant-a/admin/categorias', 'fa-solid fa-tags'],
         ['Vitrines', '/tenant-a/admin/vitrines', 'fa-solid fa-window-restore'],
+        ['Cupons', '/tenant-a/admin/cupons', 'fa-solid fa-ticket'],
         ['Informações', '/tenant-a/admin/informacoes', 'fa-solid fa-circle-info'],
         ['Aparência', '/tenant-a/admin/personalizacao', 'fa-solid fa-palette'],
         ['Contato', '/tenant-a/admin/contato', 'fa-solid fa-phone'],

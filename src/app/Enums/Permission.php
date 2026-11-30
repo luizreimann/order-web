@@ -12,7 +12,7 @@ namespace App\Enums;
 enum Permission: string
 {
     case ViewDashboard = 'dashboard.view';
-    case ManageCatalog = 'catalog.manage';          // produtos, categorias, vitrines
+    case ManageCatalog = 'catalog.manage';          // produtos, categorias, vitrines, cupons
     case ManageCustomers = 'customers.manage';
     case ManageOrders = 'orders.manage';
     case ManageStoreSettings = 'store.settings.manage';

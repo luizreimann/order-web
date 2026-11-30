@@ -9,6 +9,7 @@ use App\Http\Middleware\EnsureTenantAdminAuthenticated;
 use App\Http\Middleware\ResolveTenantFromPath;
 use App\Http\Middleware\TenantCustomerAuth;
 use App\Models\Category;
+use App\Models\Coupon;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Payment;
@@ -16,6 +17,7 @@ use App\Models\Product;
 use App\Models\Showcase;
 use App\Models\Tenant;
 use App\Policies\CategoryPolicy;
+use App\Policies\CouponPolicy;
 use App\Policies\CustomerPolicy;
 use App\Policies\OrderPolicy;
 use App\Policies\PaymentPolicy;
@@ -28,6 +30,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
@@ -54,6 +57,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->usePortugueseValidation();
+
         // Replica TUDO o que `AuthManager::createSessionDriver()` entrega ao SessionGuard padrão.
         // Sem o cookie jar, `logout()` estoura RuntimeException (HTTP 500 em "Sair"); sem o
         // dispatcher, os eventos Login/Logout não disparam; `refresh` mantém o request em dia.
@@ -97,6 +102,7 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::policy(Product::class, ProductPolicy::class);
         Gate::policy(Category::class, CategoryPolicy::class);
+        Gate::policy(Coupon::class, CouponPolicy::class);
         Gate::policy(Customer::class, CustomerPolicy::class);
         Gate::policy(Order::class, OrderPolicy::class);
         Gate::policy(Showcase::class, ShowcasePolicy::class);
@@ -193,5 +199,35 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(300)->by('checkout-status:ip:'.$request->ip()),
             ];
         });
+    }
+
+    /**
+     * A interface é em português. `APP_LOCALE` continua `en`; as frases de validação
+     * vêm de `lang/pt_BR/validation.php` e valem no locale que estiver ativo.
+     */
+    private function usePortugueseValidation(): void
+    {
+        $nested = require lang_path('pt_BR/validation.php');
+        $flat = [];
+
+        $walk = function (array $node, string $prefix) use (&$walk, &$flat): void {
+            foreach ($node as $key => $value) {
+                $path = $prefix.'.'.$key;
+
+                if (is_array($value)) {
+                    $walk($value, $path);
+
+                    continue;
+                }
+
+                $flat[$path] = $value;
+            }
+        };
+
+        $walk($nested, 'validation');
+
+        foreach (array_unique([$this->app->getLocale(), 'pt_BR']) as $locale) {
+            Lang::addLines($flat, $locale);
+        }
     }
 }

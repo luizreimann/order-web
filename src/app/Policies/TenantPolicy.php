@@ -17,6 +17,12 @@ class TenantPolicy extends TenantResourcePolicy
         return $this->allows($user, Permission::ViewDashboard, $tenant->id);
     }
 
+    /** Produtos, categorias, vitrines e cupons. */
+    public function manageCatalog(User $user, Tenant $tenant): bool
+    {
+        return $this->allows($user, Permission::ManageCatalog, $tenant->id);
+    }
+
     public function manageSettings(User $user, Tenant $tenant): bool
     {
         return $this->allows($user, Permission::ManageStoreSettings, $tenant->id);

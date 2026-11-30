@@ -35,7 +35,7 @@
                 <x-section-title>Entrega</x-section-title>
 
                 <x-form-check name="delivery_enabled" switch label="Oferecer entrega" wire:model.live="delivery_enabled"
-                              help="Desligada, o checkout só oferece retirada e não pede endereço." />
+                              help="Desligada, a loja só oferece retirada e não pede endereço." />
 
                 @if($delivery_enabled)
                     <div class="row g-3">

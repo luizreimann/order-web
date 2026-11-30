@@ -1,0 +1,73 @@
+<?php
+
+return [
+    'accepted' => 'O campo :attribute precisa ser aceito.',
+    'array' => 'O campo :attribute precisa ser uma lista.',
+    'boolean' => 'O campo :attribute está inválido.',
+    'date' => 'O campo :attribute não é uma data válida.',
+    'email' => 'Informe um e-mail válido.',
+    'file' => 'O campo :attribute precisa ser um arquivo.',
+    'image' => 'O campo :attribute precisa ser uma imagem.',
+    'in' => 'O valor de :attribute não é válido.',
+    'integer' => 'O campo :attribute precisa ser um número inteiro.',
+    'mimes' => 'O arquivo de :attribute precisa ser do tipo: :values.',
+    'mimetypes' => 'O arquivo de :attribute precisa ser do tipo: :values.',
+    'numeric' => 'O campo :attribute precisa ser um número.',
+    'regex' => 'O campo :attribute está em formato inválido.',
+    'required' => 'O campo :attribute é obrigatório.',
+    'string' => 'O campo :attribute precisa ser um texto.',
+    'timezone' => 'O campo :attribute não é um fuso válido.',
+    'uploaded' => 'Não foi possível enviar :attribute.',
+    'url' => 'O campo :attribute precisa ser um endereço válido.',
+
+    'between' => [
+        'numeric' => 'O campo :attribute precisa estar entre :min e :max.',
+        'string' => 'O campo :attribute precisa ter entre :min e :max caracteres.',
+        'file' => 'O arquivo de :attribute precisa ter entre :min e :max kilobytes.',
+    ],
+
+    'dimensions' => 'A imagem de :attribute passa do tamanho permitido.',
+
+    'max' => [
+        'numeric' => 'O campo :attribute não pode ser maior que :max.',
+        'string' => 'O campo :attribute não pode ter mais de :max caracteres.',
+        'file' => 'O arquivo de :attribute não pode ter mais de :max kilobytes.',
+        'array' => 'O campo :attribute não pode ter mais de :max itens.',
+    ],
+
+    'min' => [
+        'numeric' => 'O campo :attribute precisa ser pelo menos :min.',
+        'string' => 'O campo :attribute precisa ter pelo menos :min caracteres.',
+        'file' => 'O arquivo de :attribute precisa ter pelo menos :min kilobytes.',
+        'array' => 'O campo :attribute precisa ter pelo menos :min itens.',
+    ],
+
+    'attributes' => [
+        'customer_name' => 'nome',
+        'customer_phone' => 'WhatsApp',
+        'customer_email' => 'e-mail',
+        'payment_method' => 'método de pagamento',
+        'fulfillment_type' => 'forma de recebimento',
+        'region_id' => 'bairro',
+        'address_line1' => 'endereço',
+        'address_line2' => 'complemento',
+        'address_city' => 'cidade',
+        'address_state' => 'estado',
+        'address_postal_code' => 'CEP',
+        'scheduled_on' => 'dia',
+        'schedule_option' => 'horário',
+        'name' => 'nome',
+        'email' => 'e-mail',
+        'password' => 'senha',
+        'phone' => 'telefone',
+        'whatsapp' => 'WhatsApp',
+        'slug' => 'endereço',
+        'code' => 'código',
+        'description' => 'descrição',
+        'image' => 'imagem',
+        'logo' => 'logo',
+        'banner' => 'banner',
+        'favicon' => 'ícone',
+        'og_image' => 'imagem de compartilhamento',
+    ],
+];

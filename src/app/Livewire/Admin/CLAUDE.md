@@ -32,6 +32,10 @@ Tipo: `all`, `featured`, `best_sellers`, `recent`, `category`, `custom`. `displa
 
 `updateOrder` na lista grava `sort_order` pelo índice do array. Id que não é desta loja é ignorado.
 
+## Cupom
+
+`/cupons`, `/cupons/novo`, `/cupons/{id}/editar`. Lista no máximo 200, sem página. Busca `ilike` no código. O formulário novo abre em rascunho e não grava até salvar. A descrição sai no HTML da lista e do textarea: o snapshot do Livewire escapa acento (`\u00e3`) e não substitui o texto do campo. A lista e o formulário apagam com `wire:confirm`, sem lixeira.
+
 ## Cliente
 
 Lista no máximo 300. O padrão do filtro é `active`, não `all`. Busca `ilike` em nome, e-mail e telefone já canônico: máscara no termo pode não achar.
@@ -42,7 +46,7 @@ Formulário: nome obrigatório, e-mail opcional, telefone opcional porém `Phone
 
 Lista no máximo 200. Busca: número se o termo é só dígitos, senão `ilike` em `customer_name` e `customer_phone`. `status` e `payment` fora do enum não entram na query. Ordenação: `newest` (padrão), `oldest`, `total_desc`.
 
-A ficha não cria nem apaga pedido e não mexe em itens nem totais. `updateStatus` valida `OrderStatus` e `PaymentStatus` e chama `OrderService::updateOrder`. Cancelar devolve estoque uma vez; sair de cancelado baixa de novo e, sem saldo, o erro fica no campo `status` e o pedido não muda. Reabrir pedido de um dia lotado falha no campo `status` e o pedido segue cancelado. `payment_method` é string livre até 50 caracteres, não o enum. Dá para marcar `paid` por aqui sem passar pelo gateway. A ficha tem o campo «Enviar mensagem via WhatsApp»; o envio não muda status, pagamento, observação nem cliente; a ficha continua sem decidir o texto do aviso automático.
+A ficha não cria nem apaga pedido e não mexe em itens nem totais. A ficha lista o código e o desconto de cada cupom e não edita esses números. `updateStatus` valida `OrderStatus` e `PaymentStatus` e chama `OrderService::updateOrder`. Cancelar devolve estoque uma vez; sair de cancelado baixa de novo e, sem saldo, o erro fica no campo `status` e o pedido não muda. Reabrir pedido de um dia lotado falha no campo `status` e o pedido segue cancelado. `payment_method` é string livre até 50 caracteres, não o enum. Dá para marcar `paid` por aqui sem passar pelo gateway. A ficha tem o campo «Enviar mensagem via WhatsApp»; o envio não muda status, pagamento, observação nem cliente; a ficha continua sem decidir o texto do aviso automático.
 
 A lista e a ficha mostram `scheduled_on` em `d/m/Y` e o `label` do snapshot (`meta.scheduling.option.label`). Não formatam `scheduled_for` quando há snapshot. Pedido só com `scheduled_for` segue `d/m/Y H:i`. A ficha não edita o dia. `updateStatus` não ganha campo de data.
 
@@ -53,7 +57,7 @@ A lista e a ficha mostram `scheduled_on` em `d/m/Y` e o `label` do snapshot (`me
 ## Como Usar
 
 - Componente novo usa `AuthorizesOnHydrate`. `authorizeView()` roda no mount e de novo em todo update. Escrita busca com `forTenant($this->tenant->id)` e autoriza aquele model. Id de outra loja é 404.
-- Lista tem teto (200 produtos, 200 pedidos, 300 clientes) e não pagina. Não acrescente paginação sem pedido.
+- Lista tem teto (200 produtos, 200 pedidos, 200 cupons, 300 clientes) e não pagina. Não acrescente paginação sem pedido.
 - O formulário de produto não envia slug. Slug já gravado não muda quando o nome muda. Não "corrija" isso reescrevendo o slug no `save`.
 - `meta` de produto é propriedade pública e `save()` grava o array inteiro. Não copie esse formato para segredo. Credencial copia `PaymentSettings`: argumento do método, fora do snapshot.
 - Imagem nova passa por `ImageUpload`. Apagar arquivo antigo só se o caminho está sob o diretório da mesma loja.
@@ -67,6 +71,7 @@ A lista e a ficha mostram `scheduled_on` em `d/m/Y` e o `label` do snapshot (`me
 > - `src/app/Livewire/Admin/Products/Form.php` — `ValidMoney`, `meta` público, `ImageUpload`.
 > - `src/app/Livewire/Admin/Orders/Show.php` — `updateOrder`, sem itens.
 > - `src/app/Livewire/Admin/Showcases/Form.php` — `createWithinLimit` e o detach fora do tipo `custom`.
+> - `src/app/Livewire/Admin/Coupons/Form.php` — rascunho, `ValidPercent` e `ValidMoney`. `generateCode` só preenche.
 
 ## Manutenção deste arquivo
 

@@ -119,7 +119,7 @@
             <div class="vstack gap-3">
                 <x-card>
                     <div class="vstack gap-3">
-                        <x-section-title>Preview do Header</x-section-title>
+                        <x-section-title>Prévia do cabeçalho</x-section-title>
 
                         {{-- E5.1: as props são controladas pelo cliente (wire:model); só valores da allow-list chegam ao CSS --}}
                         @php
@@ -167,7 +167,7 @@
                 @if($this->bannerUrl)
                     <x-card>
                         <div class="vstack gap-3">
-                            <x-section-title>Preview do Banner</x-section-title>
+                            <x-section-title>Prévia do banner</x-section-title>
                             <img src="{{ $this->bannerUrl }}" alt="Banner" class="img-fluid rounded border banner-preview-lg">
                         </div>
                     </x-card>

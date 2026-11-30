@@ -44,7 +44,7 @@
                         <x-form-field type="textarea" name="payment_methods.{{ $index }}.instructions" label="Instruções"
                                       class="form-control-sm" rows="2"
                                       wire:model.blur="payment_methods.{{ $index }}.instructions"
-                                      placeholder="Texto mostrado no checkout" />
+                                      placeholder="Texto mostrado ao cliente" />
                     </div>
 
                     @if(($method['id'] ?? '') === 'pix_manual')

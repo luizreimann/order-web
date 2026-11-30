@@ -46,7 +46,7 @@ UUID (`HasUuids`) em tudo desta pasta, exceto `User` (id inteiro) e `TenantCount
 
 Soft delete: `Product`, `Category`, `Customer`, `Showcase`. A unique de slug e a de telefone são parciais (`WHERE deleted_at IS NULL`), então o valor pode ser reusado depois da exclusão.
 
-`Order`, `OrderItem`, `Payment` e `PaymentWebhookEvent` não têm soft delete. Pedido é documento. `Order::customer()` usa `withTrashed()`: o cliente pode sumir e o pedido continua apontando para ele. `order_items.product_id` é `nullOnDelete`; nome, sku e preço do item são snapshot.
+`Order`, `OrderItem`, `Payment`, `PaymentWebhookEvent`, `Coupon` e `OrderCoupon` não têm soft delete. Pedido e `OrderCoupon` são documento. Cupom não tem lixeira. `Order::customer()` usa `withTrashed()`: o cliente pode sumir e o pedido continua apontando para ele. `order_items.product_id` é `nullOnDelete`; nome, sku e preço do item são snapshot.
 
 ## Dinheiro e telefone
 
@@ -90,6 +90,14 @@ Dois status, mais o do gateway:
 
 Estoque no item: `stock_deducted_quantity` e `stock_released_at`. Quem altera é o serviço de pedido.
 
+## Cupom
+
+`Coupon` é a regra da loja. `OrderCoupon` é documento, como o item do pedido. Nenhum dos dois tem soft delete.
+
+O uso conta por `coupon_id`, não pelo texto do código. Apagar o cupom zera `order_coupons.coupon_id` (`nullOnDelete`) e o `code` gravado fica. Outro cupom com o mesmo código é outro id e não herda o uso.
+
+Pivôs `coupon_product` e `coupon_category` carregam `tenant_id`. As relações passam por `withTenantPivot`. A FK composta impede produto ou categoria de outra loja.
+
 ## Tenant.settings
 
 `settings` é array. Plano e capability futuros não entram nesse JSON (D6 em `.sprint/06-refactor/04-decisions.md`). Retirada e entrega (`pickup.*`, `delivery.*`) estão em `src/app/Services/CLAUDE.md`. Pagamento (`payment.methods`, `payment.mercadopago`) está em `src/app/Gateways/CLAUDE.md`. `business_hours`, `address`, `theme`, `contact`, `social`, `seo` e `store` são gravados em `src/app/Livewire/Admin/Tenant/CLAUDE.md`. `settings.scheduling` está em `src/app/Services/CLAUDE.md` e é gravado em `src/app/Livewire/Admin/Tenant/CLAUDE.md`. O bloco `whatsapp` é gravado na tela de WhatsApp, em `src/app/Livewire/Admin/Tenant/CLAUDE.md`, junto dos outros blocos. A vitrine só lê horário e entrega.
@@ -104,7 +112,7 @@ Estoque no item: `stock_deducted_quantity` e `stock_released_at`. Quem altera é
 - `TenantCounter`: só `nextValue()` e `queryFor()`. `save()` / `update()` / `delete()` de instância é o BUG-002, não um atalho.
 - Opt-out de leitura: `withoutTenantScope()`, justificado, e na lista de `TenantIsolationAuditTest`. `withoutGlobalScopes()` não serve.
 - Coluna de valor é `*_cents` inteiro. Reais só num accessor que passa por `Money::toCents`. `price_cents` fica fora do `$fillable`.
-- Soft delete só onde a tabela já tem `deleted_at` (`Product`, `Category`, `Customer`, `Showcase`). Pedido, item, pagamento e evento de webhook são documento: não ganham `SoftDeletes`.
+- Soft delete só onde a tabela já tem `deleted_at` (`Product`, `Category`, `Customer`, `Showcase`). Pedido, item, pagamento, evento de webhook, cupom e uso do cupom não ganham `SoftDeletes`.
 - Unique de slug e de telefone, com soft delete, é parcial (`WHERE deleted_at IS NULL`).
 - Copie o vizinho da mesma ideia: `Product` para catálogo, `Order` para documento, `Payment` para tentativa de gateway.
 

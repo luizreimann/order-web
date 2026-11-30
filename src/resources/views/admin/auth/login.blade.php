@@ -64,7 +64,7 @@
 
                     <hr>
                     <div class="small text-body-secondary">
-                        Acesse com seu usuário administrador deste tenant.
+                        Acesse com seu usuário administrador desta loja.
                     </div>
                 </div>
             </div>

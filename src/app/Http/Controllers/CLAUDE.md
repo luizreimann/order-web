@@ -22,11 +22,11 @@ Checkout online (`TenantPaymentController`), login do admin e a pausa da loja. O
 
 Campo do método: `payment_method` ou, nome histórico do Brick, `mp_method`. Manual ou desconhecido: 422. Tem de estar em `settings.payment.methods` com `enabled`, e o gateway `isConfigured`. Senão 422.
 
-Do JSON só entram: método, `customer` (name, phone, email), `fulfillment` (`type`, `region_id`, `address` com line1, line2, city, state, postal_code), `formData` e `device_session_id`. Do JSON também entra `schedule` irmão de `fulfillment` (`date` e `option` com kind, start, end). `fulfillmentFrom` não ganha campo. Carrinho, preço e total saem de `CartService` (sessão + banco). Taxa e mínimo são recalculados. Outro campo de fulfillment é descartado. Label e qualquer outra chave de `schedule` também.
+Do JSON só entram: método, `customer` (name, phone, email), `fulfillment` (`type`, `region_id`, `address` com line1, line2, city, state, postal_code), `formData` e `device_session_id`. Do JSON também entra `schedule` irmão de `fulfillment` (`date` e `option` com kind, start, end). `fulfillmentFrom` não ganha campo. Carrinho, preço e total saem de `CartService` (sessão + banco). Os códigos também, na ordem da sessão, e entram na `checkoutKey`. Campo de cupom no JSON não muda o total. Taxa e mínimo são recalculados. Outro campo de fulfillment é descartado. Label e qualquer outra chave de `schedule` também.
 
 Nome e e-mail obrigatórios. E-mail inválido em `PaymentMethod::EMAIL_RULES` não cobra. Telefone vazio segue. Telefone preenchido passa em `PhoneNumber` antes de `begin`: inválido responde 422 com `message` e `errors` e não cria pedido. `DeviceSessionId::sanitize`: 8–512 de `[A-Za-z0-9._-]`; inválido vira null e o pagamento segue.
 
-Nonce da sessão (`checkout.nonce.{tenantId}`) entra na `checkoutKey`. `begin()` + `charge()`. `SchedulingException` vira 422 com `message`, e `charge()` não roda.
+Nonce da sessão (`checkout.nonce.{tenantId}`) entra na `checkoutKey`. `begin()` + `charge()`. Total a pagar zero: `process_payment` não cobra, responde 200 com `ok` e `free: true`, e não cria linha em `payments`. `SchedulingException` vira 422 com `message`, e `charge()` não roda.
 
 | Resultado | HTTP |
 |---|---|
@@ -35,11 +35,12 @@ Nonce da sessão (`checkout.nonce.{tenantId}`) entra na `checkoutKey`. `begin()`
 | tentativa existente ainda `created` sem id no gateway | 409 `payment_in_progress` |
 | recusa ou falha | 422, `message` de `PaymentFailure::userMessage()`. Falha do nosso lado: `error` `payment_unavailable`, sem corpo do gateway |
 | aceito e gravado | 200, `ok`, ids, status, `point_of_interaction`, `PixWindow::timing` |
+| total a pagar zero | 200, `ok` e `free: true`; `charge()` não roda |
 | aceito e gravação falhou (`unconsolidated`) | 202 `reconciling: true`. O cliente pagou |
 | replay de tentativa já com id, status ainda `created` | 202 |
 | replay já consolidado | 200 |
 
-Cobrança aceita (`finishCheckout`): limpa o carrinho, esquece o nonce, grava `checkout.order.{id}` e `checkout.retry_cart.{id}` com os itens de antes.
+Cobrança aceita (`finishCheckout`): grava `checkout.retry_coupons.{id}` com os códigos, antes do `clear()`, limpa o carrinho, esquece o nonce, grava `checkout.order.{id}` e `checkout.retry_cart.{id}` com os itens de antes.
 
 ## `GET /{tenant}/checkout/status`
 

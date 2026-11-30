@@ -17,8 +17,8 @@
       id        sobrescreve o id derivado do nome (`images.0` => `images_0`).
       error-key valida por outra chave que não `name`.
       named     emite `name="..."` no controle (formulários sem Livewire).
-    Slots:  default (opções do select / conteúdo do group) e `after` (renderizado
-            depois do erro e antes da ajuda; ex.: preview de imagem).
+    Slots:  default (opções do select, conteúdo do group ou texto do textarea) e
+            `after` (renderizado depois do erro e antes da ajuda; ex.: preview de imagem).
     Atributos extras (wire:model*, min, max, step, placeholder, disabled, rows, accept,
     class...) vão para o controle.
 
@@ -80,7 +80,7 @@
 @elseif ($isSelect)
     <select {{ $attributes->class(['form-select', 'is-invalid' => $invalid])->merge($extra) }}>{{ $slot }}</select>
 @elseif ($type === 'textarea')
-    <textarea {{ $attributes->class(['form-control', 'is-invalid' => $invalid])->merge($extra) }}></textarea>
+    <textarea {{ $attributes->class(['form-control', 'is-invalid' => $invalid])->merge($extra) }}>{{ $slot }}</textarea>
 @else
     <input type="{{ $type }}" {{ $attributes->class(['form-control', 'is-invalid' => $invalid])->merge($extra) }}>
 @endif

@@ -1,20 +1,20 @@
 # Services
 
-Cobre o fechamento do pedido (`CartService`, `OrderService`, `FulfillmentService`, `FulfillmentQuote`), o pagamento online (`PaymentService`, `PaymentWebhookProcessor`, `PaymentReconciler`, `PixExpiryEnforcer`), o login do cliente (`CustomerAuthService`, `CustomerLoginCodeService`), o aviso de status e a mensagem da ficha (`WhatsAppNotifier`) e a janela, o calendário e a vaga de agendamento (`SchedulingService`). O Mercado Pago em si está em `src/app/Gateways/CLAUDE.md`. A vitrine que chama o carrinho está em `src/app/Livewire/Tenant/CLAUDE.md`. `ZaptriaClient` é o único HTTP ao Zaptria, com timeout de 15 segundos; a credencial fica em `services.zaptria` e não entra em `tenants.settings`.
+Cobre o fechamento do pedido (`CartService`, `OrderService`, `FulfillmentService`, `FulfillmentQuote`), o pagamento online (`PaymentService`, `PaymentWebhookProcessor`, `PaymentReconciler`, `PixExpiryEnforcer`), o login do cliente (`CustomerAuthService`, `CustomerLoginCodeService`), o aviso de status e a mensagem da ficha (`WhatsAppNotifier`), a janela, o calendário e a vaga de agendamento (`SchedulingService`) e o cupom (`CouponService`). O Mercado Pago em si está em `src/app/Gateways/CLAUDE.md`. A vitrine que chama o carrinho está em `src/app/Livewire/Tenant/CLAUDE.md`. `ZaptriaClient` é o único HTTP ao Zaptria, com timeout de 15 segundos; a credencial fica em `services.zaptria` e não entra em `tenants.settings`.
 
-Livewire e controller chamam estes serviços. Preço, taxa, mínimo e estoque não se decidem em propriedade pública de componente: o cliente edita esse estado.
+Livewire e controller chamam estes serviços. Preço, taxa, mínimo, estoque e desconto não se decidem em propriedade pública de componente: o cliente edita esse estado.
 
 ## Carrinho
 
 `CartService` é a única leitura e escrita do carrinho (ARC-008).
 
-A sessão guarda só `cart.{tenant_id}`: lista de `{product_id, qty}`. Preço, nome e estoque vêm do banco em `resolveLines()`. Entram produto da loja, ativo e não excluído. O resto é descartado, sem preço.
+A sessão guarda `cart.{tenant_id}`: lista de `{product_id, qty}`. Códigos aplicados ficam à parte, em `cart.coupons.{tenant_id}`, em maiúsculas e na ordem em que a pessoa aplicou. Preço, nome e estoque vêm do banco em `resolveLines()`. Entram produto da loja, ativo e não excluído. O resto é descartado, sem preço.
 
-`sanitize()` exige `product_id` UUID e `qty` >= 1. `count()` conta linhas válidas, não a soma das quantidades. `decrement()` para em 1; sair da linha é `remove()`. `clear()` apaga a chave da sessão.
+`sanitize()` exige `product_id` UUID e `qty` >= 1. `count()` conta linhas válidas, não a soma das quantidades. `decrement()` para em 1; sair da linha é `remove()`. `clear()` esquece as duas chaves.
 
 `add` / `increment` recusam passar de `availableQuantity()` quando `track_inventory` está ligado (`CartStockLimitException`). Sem controle, não há teto. Essa checagem é da sessão, sem lock. A venda é o `OrderService`.
 
-`totalCents()` hoje é o subtotal. Frete e desconto não entram no carrinho. Quem for cobrar soma pela cotação, no pedido.
+`totalCents()` hoje é o subtotal. Frete e desconto não entram no carrinho. Quem for cobrar soma pela cotação, no pedido. `applyCoupon` e `removeCoupon` só mudam `cart.coupons.{tenant_id}`. `coupons()` é a leitura do carrinho e do checkout, a mesma chave. Recusado não entra. Sem recebimento, a cotação é entrega com taxa maior que zero. O telefone é o argumento de `applyCoupon`, ou null. O uso conta pedido não cancelado, e o daquele telefone quando ele foi passado, sem `lockForUpdate`.
 
 ## Cotação (`tenants.settings`)
 
@@ -62,6 +62,8 @@ O que não é inteiro conta como ausente. Fora de 0–365 entra no limite. `max_
 
 Fuso: `business_hours.timezone`, default `America/Sao_Paulo`, mesmo com o horário desligado. Timezone inválido cai no default. Hoje é o começo do dia nesse fuso.
 
+`timezone()` é público; o cupom só lê.
+
 `min_days_notice` null no produto usa `scheduling.min_days`. 0 substitui a loja. O carrinho fica com a maior. Primeira candidata = hoje + antecedência + 1 dia de calendário. Última = hoje + `scheduling.max_days`. A contagem não pula dia sem entrega nem folga. Candidata depois da última: `has_day` falso e `candidate` e `last` null. O retorno também traz `notice_days`.
 
 ## Calendário (`SchedulingService::calendar`)
@@ -97,11 +99,15 @@ O rótulo gravado é `10:00` ou `14:00–16:00` (travessão). O retorno leva `sc
 
 `OrderService::createFromCart` é uma transação. Qualquer exceção desfaz cliente, estoque, número e pedido.
 
-Ordem: resolver linhas, cotar, mínimo, endereço, agendamento, aí sim cliente, baixa de estoque, `Order::create`, itens. Carrinho vazio (`EmptyCartException`) e cotação inválida saem antes de escrever.
+Ordem: resolver linhas, cotar, mínimo, endereço, agendamento, cupom, aí sim cliente, baixa de estoque, `Order::create`, itens e `order_coupons`. Carrinho vazio (`EmptyCartException`) e cotação inválida saem antes de escrever.
 
 `createFromCart` confirma o dia antes do cliente e do estoque. Desligado, grava `scheduled_on` null e não cria `meta.scheduling`, mesmo que o cliente mande data. Ligado, `SchedulingException` sobe da transação e desfaz o que ela escreveu. O snapshot fica em `meta.scheduling`, irmão de `payment` e `fulfillment`.
 
-O que o cliente manda em `$fulfillment` é só `type`, `region_id` e `address`. Taxa e total são os da cotação. `discount_cents` nasce 0. A taxa, inclusive a de retirada, vai em `delivery_fee_cents`. Nasce `pending` / `unpaid`. `payment_method` é a string recebida; este serviço não valida o método. `meta.payment` guarda `$paymentMeta`.
+Os códigos entram num argumento. O chamador leu `CartService`. O serviço não lê cupom do array de cliente. Depois do agendamento e antes do cliente, `CouponService::quote` recalcula. Código recusado lança `CouponException` e nada fica gravado. Sem cupom, `discount_cents` nasce 0 e a taxa é a da cotação. Com cupom, `discount_cents` é a soma e `delivery_fee_cents` é a taxa já com frete grátis, que pode ser menor que a cotação. `meta.fulfillment` continua o snapshot da cotação da loja, antes do cupom.
+
+O lock do cupom é `lockForUpdate()` em ordem de id, dentro da transação e antes do estoque: no fechamento, depois do agendamento, a contagem dos pedidos não cancelados entra em `quote`; ao sair de `cancelled`, depois do lock do pedido, o limite do cupom ou do telefone recusa no campo `status` e o pedido segue cancelado, sem refazer vigência, rascunho, gasto, oferta, produto, categoria nem telefone, e `coupon_id` null não bloqueia.
+
+O que o cliente manda em `$fulfillment` é só `type`, `region_id` e `address`. Taxa e total gravados já incluem o cupom. Acima de zero nasce `pending` / `unpaid`. Total zero nasce `pending` / `paid` e não cria pagamento. `payment_method` é a string recebida; este serviço não valida o método. `meta.payment` guarda `$paymentMeta`.
 
 Cliente (E3.2b): telefone válido acha ou cria por `Customer::firstOrCreateByPhone`. Cliente já existente só ganha nome ou e-mail se o campo estava vazio. O checkout não reescreve cadastro. O pedido guarda o nome e o telefone informados (`customer_name`, `customer_phone`), que podem divergir do cadastro. Telefone vazio ou inválido cria um cliente novo com `phone` null e não agrupa com outro.
 
@@ -125,9 +131,9 @@ O aviso de status sai de `updateOrder` depois do commit, `sender=tenant`, e falh
 
 Método manual (`PaymentMethod::isManual()`) não passa por gateway. `PaymentGatewayManager::forMethod()` lança para ele. Online: `begin()` grava o pedido e a tentativa; `charge()` chama o gateway fora de transação e depois consolida. Nenhuma transação de banco fica aberta durante HTTP.
 
-`checkoutKey` é o SHA-256 (40 hex) de tenant, nonce da sessão, linhas ordenadas por `product_id` e, se houver, tipo, bairro e endereço. Método e dados do cliente ficam de fora: trocar Pix por cartão é o mesmo checkout. Outro endereço é outra chave. `checkoutKey` inclui data, kind, start e end só com `scheduling.enabled` true. Desligado, a chave não ganha esses campos. O lock da vaga solta no commit de `begin()`, antes do HTTP de `charge()`. A primeira tentativa usa a chave pura; cada recusa seguinte ganha sufixo `:n` (`checkoutKey:2`).
+`checkoutKey` é o SHA-256 (40 hex) de tenant, nonce da sessão, linhas ordenadas por `product_id` e, se houver, tipo, bairro e endereço. Os códigos entram na ordem da sessão, sem ordenar pelo texto. Outra ordem ou outro código é outra chave. Sem código, a chave não ganha esse trecho. Método e dados do cliente ficam de fora: trocar Pix por cartão é o mesmo checkout. Outro endereço é outra chave. `checkoutKey` inclui data, kind, start e end só com `scheduling.enabled` true. Desligado, a chave não ganha esses campos. O lock da vaga solta no commit de `begin()`, antes do HTTP de `charge()`. A primeira tentativa usa a chave pura; cada recusa seguinte ganha sufixo `:n` (`checkoutKey:2`).
 
-`begin()` reencontra tentativa não falha do mesmo par (tenant, gateway, chave) e devolve `PaymentAttempt` com `duplicate = true`, sem criar pedido nem cobrar. A tentativa nasce `created`, `amount_cents` = `order.total_cents`, `idempotency_key` persistida. Unique da chave: a corrida reverte a transação inteira (estoque junto) e devolve quem venceu.
+`begin()` reencontra tentativa não falha do mesmo par (tenant, gateway, chave) e devolve `PaymentAttempt` com `duplicate = true`, sem criar pedido nem cobrar. A tentativa nasce `created`, `amount_cents` = `order.total_cents`, `idempotency_key` persistida. Total zero não cria linha em `payments` e não chama `charge()`. Unique da chave: a corrida reverte a transação inteira (estoque junto) e devolve quem venceu.
 
 `charge()` não lança por falha do gateway. Repassa `idempotency_key` em `$data`.
 
@@ -192,7 +198,7 @@ Cookie `customer_session_{tenantId}`, 90 dias, path `/`, httpOnly, SameSite `lax
 - Pedido novo: `OrderService::createFromCart`. Mudança de status: `updateOrder`. Cancelar por `save()` no model pula a devolução de estoque.
 - Pagamento online: `begin()` na transação curta, HTTP dentro de `charge()`, consolidação numa transação nova. Não envolva o HTTP numa transação aberta.
 - Quem muda status a partir do gateway é `PaymentWebhookProcessor`. Não leia status do corpo do webhook.
-- Carrinho só por `CartService`. A sessão guarda `product_id` e `qty`.
+- Carrinho só por `CartService`. Linhas são `product_id` e `qty` em `cart.{tenant_id}`. Códigos são `cart.coupons.{tenant_id}`. `clear()` esquece as duas.
 - Taxa e mínimo só por `FulfillmentService::quote`. O request não traz o valor.
 - A data da encomenda sai de `SchedulingService::window`. O mês pintado sai de `calendar()`. O pedido confirma o dia com `confirm()`, antes do cliente e do estoque. Desligado, `scheduled_on` fica null. A tela não soma antecedência, não escolhe o fuso e não decide se o dia abre.
 - Vaga: `calendar()` marca `full` sem lock. `confirm()` e a entrada ou saída de `cancelled` em `updateOrder` travam o dia na transação e contam de novo. O `SELECT` do lock está na lista do audit; a contagem fica no `Order`.
@@ -202,6 +208,7 @@ Cookie `customer_session_{tenantId}`, 90 dias, path `/`, httpOnly, SameSite `lax
 - A mensagem escrita na ficha sai do mesmo notifier, `sender=tenant`, `purpose=generic`, sem o interruptor de status, e falha não muda o pedido; o lock é do pedido só enquanto o HTTP daquele clique corre.
 - O toast de pausa diz que os pedidos pararam. `TenantHelper::isOpen()` não recusa pedido. Não faça este serviço recusar checkout para combinar com o toast: isso é dívida de texto, não regra de venda.
 - Comando `payments:reconcile` é a casca do `PaymentReconciler`. A regra nova entra no serviço, não no comando.
+- `CouponService::generateCode` sorteia o código e não grava. `quote` desconta o preço de venda vezes a quantidade, no preço original: porcentagem `intdiv(elegível * percent_bps + 5000, 10000)`; fixo uma vez, no máximo o elegível. Listas vazias aceitam todos; uma lista restringe; as duas entram em ou. A soma não passa do subtotal e o excedente sai do último — desconto zero que não zera entrega ainda maior que zero não entra, e os anteriores ficam. Uso individual recusa o segundo e mantém o primeiro. Frete grátis zera a taxa só na entrega com taxa maior que zero. Rascunho, dia já passado no fuso da loja, gasto fora do mínimo ou do máximo no subtotal sem taxa e antes do cupom, item em oferta no carrinho, telefone fora da lista ou ausente quando há lista ou limite por cliente, e uso já no limite recusam; as contagens chegam prontas em `quote` (`uses` e `phone`, por id do cupom) e esta cotação não trava o banco.
 
 ## Exemplo Real
 
@@ -213,7 +220,8 @@ Cookie `customer_session_{tenantId}`, 90 dias, path `/`, httpOnly, SameSite `lax
 > - `src/app/Services/SchedulingService.php:window` — candidata, última data e a maior antecedência do carrinho.
 > - `src/app/Services/SchedulingService.php:calendar` — mês visível, um motivo por dia, lotado sem lock.
 > - `src/app/Services/SchedulingService.php:confirm` — dia, opção e vaga, com lock dentro da transação.
-> - `src/app/Services/CartService.php` — sessão `cart.{tenant_id}`.
+> - `src/app/Services/CartService.php` — sessão `cart.{tenant_id}` e `cart.coupons.{tenant_id}`.
+> - `src/app/Services/CouponService.php:quote` — elegibilidade, desconto no preço original e teto do subtotal.
 > - `src/app/Services/CustomerAuthService.php` — emissão do cookie.
 > - `src/app/Services/CustomerLoginCodeService.php` — código de login; pedir não cria cliente.
 > - `src/app/Services/WhatsAppNotifier.php` — aviso de status depois do commit, `sender=tenant`; a mensagem da ficha sai daqui, `purpose=generic`, sem o interruptor.

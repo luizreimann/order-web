@@ -41,8 +41,8 @@ class CartMinimumAndHeaderTest extends TestCase
             ->assertSee('Pedido mínimo de R$ 70,00. Faltam R$ 20,00.')
             ->html();
 
-        $this->assertDoesNotMatchRegularExpression('#<a[^>]*href="[^"]*/loja-c/checkout"[^>]*>(?:<!--.*?-->|\s)*Ir para o checkout#s', $html, 'sem link para o checkout');
-        $this->assertMatchesRegularExpression('/<button[^>]*disabled[^>]*>(?:<!--.*?-->|\s)*Ir para o checkout/s', $html);
+        $this->assertDoesNotMatchRegularExpression('#<a[^>]*href="[^"]*/loja-c/checkout"[^>]*>(?:<!--.*?-->|\s)*Ir para a encomenda#s', $html, 'sem link para a encomenda');
+        $this->assertMatchesRegularExpression('/<button[^>]*disabled[^>]*>(?:<!--.*?-->|\s)*Ir para a encomenda/s', $html);
     }
 
     public function test_adding_an_item_reaches_the_minimum_and_releases_the_button(): void

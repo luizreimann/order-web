@@ -2,16 +2,22 @@
 
 namespace App\Services;
 
+use App\Enums\FulfillmentType;
+use App\Enums\OrderStatus;
 use App\Exceptions\CartStockLimitException;
+use App\Models\Coupon;
+use App\Models\OrderCoupon;
 use App\Models\Product;
 use App\Models\Tenant;
+use App\Support\Phone;
 use Illuminate\Support\Str;
 
 /**
  * ÚNICA fonte de verdade do carrinho (ARC-008).
  *
  * - Armazenamento: sessão, chave `cart.{tenant_id}`, lista de `{product_id, qty}`.
- *   Nada mais é guardado: preço, nome e estoque são SEMPRE lidos do banco.
+ *   Códigos aplicados: `cart.coupons.{tenant_id}`, maiúsculas, na ordem.
+ *   Preço, nome e estoque são SEMPRE lidos do banco. `clear()` esquece as duas.
  * - Linha resolvida ({@see resolveLines()}): só entram produtos do tenant, ativos e
  *   não excluídos. Produto inexistente, inativo, excluído ou de outro tenant é
  *   descartado (nunca precificado).
@@ -29,9 +35,20 @@ use Illuminate\Support\Str;
  */
 class CartService
 {
+    /**
+     * Sem recebimento escolhido, a cotação é entrega com taxa maior que zero.
+     * Assim um cupom só de frete grátis pode ficar na sessão. Não é a taxa da loja.
+     */
+    public const UNCHOSEN_DELIVERY_FEE_CENTS = 1;
+
     public static function sessionKey(Tenant|string $tenant): string
     {
         return 'cart.'.($tenant instanceof Tenant ? $tenant->id : $tenant);
+    }
+
+    public static function couponsKey(Tenant|string $tenant): string
+    {
+        return 'cart.coupons.'.($tenant instanceof Tenant ? $tenant->id : $tenant);
     }
 
     // ------------------------------------------------------------------ leitura
@@ -44,6 +61,38 @@ class CartService
     public function items(Tenant $tenant): array
     {
         return $this->sanitize(session()->get(self::sessionKey($tenant), []));
+    }
+
+    /**
+     * Códigos aplicados, na ordem. Carrinho e checkout leem esta chave.
+     *
+     * @return list<string>
+     */
+    public function coupons(Tenant $tenant): array
+    {
+        $raw = session()->get(self::couponsKey($tenant), []);
+
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $codes = [];
+
+        foreach ($raw as $code) {
+            if (! is_string($code)) {
+                continue;
+            }
+
+            $code = strtoupper(trim($code));
+
+            if ($code === '') {
+                continue;
+            }
+
+            $codes[] = $code;
+        }
+
+        return $codes;
     }
 
     /**
@@ -252,9 +301,85 @@ class CartService
         )));
     }
 
+    /**
+     * Usos não cancelados dos códigos, para a cotação da tela. Sem lock.
+     * Com telefone, `phone` é a contagem daquele número canônico.
+     *
+     * @param  list<string>  $codes
+     * @return array<string, array{uses: int, phone: int}>
+     */
+    public function couponUsages(Tenant $tenant, array $codes, ?string $phone = null): array
+    {
+        return $this->usages($tenant, $codes, $phone);
+    }
+
+    /**
+     * Recusado: não grava e devolve a mensagem da cotação. Aceito: entra no fim.
+     * O mesmo código não duplica. Sem recebimento, cota entrega com taxa > 0.
+     * O telefone é o do chamador (o do pedido, no checkout); sem ele, null.
+     */
+    public function applyCoupon(Tenant $tenant, string $code, ?string $phone = null): ?string
+    {
+        $code = strtoupper(trim($code));
+        $codes = $this->coupons($tenant);
+
+        if (in_array($code, $codes, true)) {
+            return null;
+        }
+
+        $candidate = [...$codes, $code];
+        $quote = (new CouponService)->quote(
+            $tenant,
+            $this->lines($tenant),
+            $candidate,
+            FulfillmentType::Delivery,
+            self::UNCHOSEN_DELIVERY_FEE_CENTS,
+            $phone,
+            $this->usages($tenant, $candidate, $phone),
+        );
+
+        foreach ($quote['rejected'] as $rejected) {
+            if ($rejected['code'] === $code) {
+                return $rejected['message'];
+            }
+        }
+
+        foreach ($quote['coupons'] as $accepted) {
+            if ($accepted['code'] !== $code) {
+                continue;
+            }
+
+            $codes[] = $accepted['code'];
+            $this->storeCoupons($tenant, $codes);
+
+            return null;
+        }
+
+        return 'não altera este pedido';
+    }
+
+    public function removeCoupon(Tenant $tenant, string $code): void
+    {
+        $code = strtoupper(trim($code));
+        $codes = $this->coupons($tenant);
+        $remaining = array_values(array_filter(
+            $codes,
+            fn (string $current): bool => $current !== $code,
+        ));
+
+        if ($remaining === $codes) {
+            return;
+        }
+
+        $this->storeCoupons($tenant, $remaining);
+    }
+
     public function clear(Tenant $tenant): void
     {
-        session()->forget(self::sessionKey($tenant));
+        session()->forget([
+            self::sessionKey($tenant),
+            self::couponsKey($tenant),
+        ]);
     }
 
     // ------------------------------------------------------------------ internos
@@ -265,6 +390,65 @@ class CartService
     private function store(Tenant $tenant, array $items): void
     {
         session()->put(self::sessionKey($tenant), $items);
+    }
+
+    /**
+     * @param  list<string>  $codes
+     */
+    private function storeCoupons(Tenant $tenant, array $codes): void
+    {
+        session()->put(self::couponsKey($tenant), $codes);
+    }
+
+    /**
+     * Pedidos não cancelados, por id do cupom. Sem lock: a trava é a do pedido.
+     * `phone` conta o telefone canônico passado, ou fica 0.
+     *
+     * @param  list<string>  $codes
+     * @return array<string, array{uses: int, phone: int}>
+     */
+    private function usages(Tenant $tenant, array $codes, ?string $phone = null): array
+    {
+        if ($codes === []) {
+            return [];
+        }
+
+        $ids = Coupon::query()
+            ->forTenant($tenant->id)
+            ->whereIn('code', $codes)
+            ->pluck('id');
+
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        $lines = OrderCoupon::query()
+            ->forTenant($tenant->id)
+            ->whereIn('coupon_id', $ids->all())
+            ->whereHas('order', fn ($query) => $query->where('status', '!=', OrderStatus::CANCELLED->value))
+            ->get(['coupon_id', 'customer_phone']);
+
+        $canonical = Phone::isValid($phone) ? Phone::normalize($phone) : null;
+        $usages = [];
+
+        foreach ($lines as $line) {
+            $id = $line->coupon_id;
+
+            if (! is_string($id) || $id === '') {
+                continue;
+            }
+
+            $uses = ($usages[$id]['uses'] ?? 0) + 1;
+            $phoneUses = $usages[$id]['phone'] ?? 0;
+
+            if ($canonical !== null && $line->customer_phone === $canonical) {
+                $phoneUses++;
+            }
+
+            $usages[$id] = ['uses' => $uses, 'phone' => $phoneUses];
+        }
+
+        return $usages;
     }
 
     /**

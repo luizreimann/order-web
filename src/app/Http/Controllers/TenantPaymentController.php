@@ -8,6 +8,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Exceptions\BelowMinimumOrderException;
+use App\Exceptions\CouponException;
 use App\Exceptions\EmptyCartException;
 use App\Exceptions\FulfillmentException;
 use App\Exceptions\InsufficientStockException;
@@ -134,7 +135,9 @@ class TenantPaymentController extends Controller
         // Irmão de fulfillment: dia e opção. O rótulo do cliente não entra.
         $schedule = $this->scheduleFrom($payload);
 
-        $checkoutKey = $this->payments->checkoutKey($tenant, $this->checkoutNonce($request, $tenant), $cart, $fulfillment, $schedule);
+        // Códigos da sessão, na ordem. Um campo de cupom no JSON não entra nesta conta.
+        $couponCodes = $this->cartService->coupons($tenant);
+        $checkoutKey = $this->payments->checkoutKey($tenant, $this->checkoutNonce($request, $tenant), $cart, $fulfillment, $schedule, $couponCodes);
 
         try {
             $attempt = $this->payments->begin(
@@ -146,7 +149,17 @@ class TenantPaymentController extends Controller
                 $checkoutKey,
                 $fulfillment,
                 $schedule,
+                $couponCodes,
             );
+        } catch (CouponException $e) {
+            if (is_string($e->couponCode) && $e->couponCode !== '') {
+                $this->cartService->removeCoupon($tenant, $e->couponCode);
+            }
+
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => ['coupon' => [$e->getMessage()]],
+            ], 422);
         } catch (EmptyCartException $e) {
             return response()->json(['message' => $e->getMessage(), 'error' => 'empty_cart'], 422);
         } catch (BelowMinimumOrderException $e) {
@@ -176,6 +189,15 @@ class TenantPaymentController extends Controller
                 'product_id' => $e->productId,
                 'available' => $e->available,
             ], 422);
+        }
+
+        if ($attempt->payment === null) {
+            $this->finishCheckout($request, $tenant, $attempt->order, $cart);
+
+            return response()->json([
+                'ok' => true,
+                'free' => true,
+            ]);
         }
 
         if ($attempt->duplicate) {
@@ -235,7 +257,7 @@ class TenantPaymentController extends Controller
      */
     private function replay(Request $request, Tenant $tenant, PaymentAttempt $attempt, array $cart): JsonResponse
     {
-        $payment = $attempt->payment;
+        $payment = $attempt->payment ?? throw new \LogicException('Retomada sem pagamento.');
         $order = $attempt->order;
 
         if ($payment->status === GatewayPaymentStatus::CREATED->value && $payment->gateway_payment_id === null) {
@@ -378,6 +400,7 @@ class TenantPaymentController extends Controller
      */
     private function finishCheckout(Request $request, Tenant $tenant, Order $order, array $cart): void
     {
+        $request->session()->put(self::retryCouponsKey($tenant), $this->cartService->coupons($tenant));
         $this->cartService->clear($tenant);
         $request->session()->forget($this->nonceKey($tenant));
         $request->session()->put(self::orderKey($tenant), $order->id);
@@ -417,6 +440,12 @@ class TenantPaymentController extends Controller
     public static function retryCartKey(Tenant|string $tenant): string
     {
         return 'checkout.retry_cart.'.($tenant instanceof Tenant ? $tenant->id : $tenant);
+    }
+
+    /** Códigos da sessão, gravados antes do `clear()`, na mesma ordem. */
+    public static function retryCouponsKey(Tenant|string $tenant): string
+    {
+        return 'checkout.retry_coupons.'.($tenant instanceof Tenant ? $tenant->id : $tenant);
     }
 
     /**

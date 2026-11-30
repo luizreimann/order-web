@@ -184,7 +184,8 @@ try {
             $checkoutKey,
         );
 
-        echo json_encode(['result' => $attempt->duplicate ? 'duplicate' : 'fresh', 'order_id' => $attempt->order->id, 'payment_id' => $attempt->payment->id]), "\n";
+        $payment = $attempt->payment;
+        echo json_encode(['result' => $payment === null ? 'free' : ($attempt->duplicate ? 'duplicate' : 'fresh'), 'order_id' => $attempt->order->id, 'payment_id' => $payment?->id]), "\n";
     }
 } catch (InsufficientStockException $e) {
     echo json_encode(['result' => 'insufficient']), "\n";

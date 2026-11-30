@@ -17,7 +17,7 @@
             </div>
 
             <div class="col-md-6">
-                <x-form-field type="email" name="email" label="Email" wire:model="email" placeholder="contato@loja.com" />
+                <x-form-field type="email" name="email" label="E-mail" wire:model="email" placeholder="contato@loja.com" />
             </div>
 
             <div class="col-md-6">

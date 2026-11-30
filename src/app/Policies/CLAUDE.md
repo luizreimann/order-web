@@ -6,7 +6,7 @@ Recurso de loja passa por `TenantResourcePolicy::allows()`. As policies não con
 
 | Permissão | Onde |
 |---|---|
-| `catalog.manage` | produto, categoria, vitrine (`viewAny`/`view`/`create`/`update`/`delete`) |
+| `catalog.manage` | produto, categoria, vitrine, cupom (`viewAny`/`view`/`create`/`update`/`delete`) |
 | `customers.manage` | cliente |
 | `orders.manage` | pedido (`view`/`update`; não há create/delete) |
 | `dashboard.view` | `TenantPolicy::view` |

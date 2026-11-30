@@ -9,6 +9,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Exceptions\BelowMinimumOrderException;
+use App\Exceptions\CouponException;
 use App\Exceptions\EmptyCartException;
 use App\Exceptions\FulfillmentException;
 use App\Exceptions\InsufficientStockException;
@@ -56,11 +57,15 @@ class PaymentService
      * Com `scheduling.enabled` true, data, kind, start e end também entram: outro horário é
      * outra tentativa. Desligado, esses campos não entram, mesmo que `$schedule` venha preenchido.
      *
+     * Os códigos entram na ordem recebida, a da sessão. Não são ordenados: outra ordem muda
+     * quem leva o excedente e por isso é outra tentativa. Sem código, a chave é a de sempre.
+     *
      * @param  array<int, array<string, mixed>>  $cart
      * @param  array<string, mixed>  $fulfillment
      * @param  array<string, mixed>  $schedule  `date` e `option` (`kind`, `start`, `end`)
+     * @param  list<string>  $couponCodes
      */
-    public function checkoutKey(Tenant $tenant, string $nonce, array $cart, array $fulfillment = [], array $schedule = []): string
+    public function checkoutKey(Tenant $tenant, string $nonce, array $cart, array $fulfillment = [], array $schedule = [], array $couponCodes = []): string
     {
         $lines = collect($cart)
             ->map(fn ($line) => [(string) ($line['product_id'] ?? ''), (int) ($line['qty'] ?? 0)])
@@ -89,6 +94,18 @@ class PaymentService
             ];
         }
 
+        $codes = [];
+
+        foreach ($couponCodes as $code) {
+            if ($code !== '') {
+                $codes[] = $code;
+            }
+        }
+
+        if ($codes !== []) {
+            $parts[] = $codes;
+        }
+
         return substr(hash('sha256', (string) json_encode($parts)), 0, 40);
     }
 
@@ -97,12 +114,14 @@ class PaymentService
      * @param  array<int, array<string, mixed>>  $cart
      * @param  array<string, mixed>  $fulfillment  tipo, bairro e endereço (ver `OrderService::createFromCart`)
      * @param  array<string, mixed>  $schedule  `date` e `option`; default `[]` com o bloco desligado
+     * @param  list<string>  $couponCodes  ordem da sessão; não vêm do JSON
      *
      * @throws InsufficientStockException nada foi gravado
      * @throws EmptyCartException nada foi gravado
      * @throws BelowMinimumOrderException nada foi gravado
      * @throws FulfillmentException nada foi gravado
      * @throws SchedulingException nada foi gravado; o chamador não cobra
+     * @throws CouponException nada foi gravado; o chamador não cobra
      */
     public function begin(
         Tenant $tenant,
@@ -113,6 +132,7 @@ class PaymentService
         string $checkoutKey,
         array $fulfillment = [],
         array $schedule = [],
+        array $couponCodes = [],
     ): PaymentAttempt {
         $latest = $this->latestAttempt($tenant, $gateway, $checkoutKey);
 
@@ -124,7 +144,7 @@ class PaymentService
         $idempotencyKey = $sequence === 1 ? $checkoutKey : $checkoutKey.':'.$sequence;
 
         try {
-            return DB::transaction(function () use ($tenant, $gateway, $method, $customerData, $cart, $idempotencyKey, $fulfillment, $schedule) {
+            return DB::transaction(function () use ($tenant, $gateway, $method, $customerData, $cart, $idempotencyKey, $fulfillment, $schedule, $couponCodes) {
                 $order = $this->orders->createFromCart(
                     $tenant,
                     $customerData,
@@ -133,7 +153,13 @@ class PaymentService
                     ['provider' => $gateway->key()],
                     $fulfillment,
                     $schedule,
+                    $couponCodes,
                 );
+
+                // Total zero já nasce pago. Não há linha em payments e o chamador não cobra.
+                if ($order->total_cents === 0) {
+                    return PaymentAttempt::free($order);
+                }
 
                 $payment = Payment::create([
                     'tenant_id' => $tenant->id,
@@ -169,7 +195,7 @@ class PaymentService
     public function charge(Tenant $tenant, PaymentGatewayInterface $gateway, PaymentAttempt $attempt, array $data): ChargeOutcome
     {
         $order = $attempt->order;
-        $payment = $attempt->payment;
+        $payment = $this->paymentOf($attempt);
 
         $data['idempotency_key'] = $payment->idempotency_key;
 
@@ -217,10 +243,12 @@ class PaymentService
         try {
             $failure = PaymentFailure::fromResult($result);
 
+            $payment = $this->paymentOf($attempt);
+
             Log::log($failure->logLevel(), 'payment.charge.failed', array_merge([
                 'tenant_id' => $tenant->id,
                 'order_id' => $attempt->order->id,
-                'payment_id' => $attempt->payment->id,
+                'payment_id' => $payment->id,
                 'gateway' => $gateway->key(),
             ], $failure->logContext()));
         } catch (Throwable) {
@@ -234,7 +262,7 @@ class PaymentService
     private function compensate(Tenant $tenant, PaymentGatewayInterface $gateway, PaymentAttempt $attempt, PaymentResult $result): ChargeOutcome
     {
         $order = $attempt->order;
-        $payment = $attempt->payment;
+        $payment = $this->paymentOf($attempt);
         $key = $gateway->key();
 
         try {
@@ -356,14 +384,16 @@ class PaymentService
      */
     private function reportUnconsolidated(Tenant $tenant, PaymentGatewayInterface $gateway, PaymentAttempt $attempt, PaymentResult $result, Throwable $e): ChargeOutcome
     {
+        $payment = $this->paymentOf($attempt);
+
         Log::critical('payment.incident.charge_not_consolidated', [
             'tenant_id' => $tenant->id,
             'order_id' => $attempt->order->id,
-            'payment_id' => $attempt->payment->id,
+            'payment_id' => $payment->id,
             'gateway' => $gateway->key(),
             'gateway_payment_id' => $result->paymentId,
             'gateway_status' => $result->status,
-            'idempotency_key' => $attempt->payment->idempotency_key,
+            'idempotency_key' => $payment->idempotency_key,
             'exception' => $e::class,
             'message' => $e->getMessage(),
         ]);
@@ -371,14 +401,19 @@ class PaymentService
         // Melhor esforço: guardar só o id do gateway (sem mexer em status) para o webhook
         // achar a tentativa por id; se até isso falhar, ele a acha pelo metadata.order_id.
         try {
-            Payment::query()->forTenant($tenant->id)->whereKey($attempt->payment->id)
+            Payment::query()->forTenant($tenant->id)->whereKey($payment->id)
                 ->whereNull('gateway_payment_id')
                 ->update(['gateway_payment_id' => $result->paymentId]);
         } catch (Throwable) {
             // já registrado acima
         }
 
-        return new ChargeOutcome(ChargeOutcome::UNCONSOLIDATED, $attempt->order, $attempt->payment, $result);
+        return new ChargeOutcome(ChargeOutcome::UNCONSOLIDATED, $attempt->order, $payment, $result);
+    }
+
+    private function paymentOf(PaymentAttempt $attempt): Payment
+    {
+        return $attempt->payment ?? throw new \LogicException('Tentativa sem pagamento.');
     }
 
     /** Só string entra na chave. `end` null do horário simples vira vazio, igual a string vazia. */

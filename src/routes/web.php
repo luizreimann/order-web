@@ -8,6 +8,8 @@ use App\Http\Controllers\ToggleStoreStatusController;
 use App\Http\Controllers\ZaptriaWebhookController;
 use App\Livewire\Admin\Categories\Form as AdminCategoriesForm;
 use App\Livewire\Admin\Categories\Index as AdminCategoriesIndex;
+use App\Livewire\Admin\Coupons\Form as AdminCouponsForm;
+use App\Livewire\Admin\Coupons\Index as AdminCouponsIndex;
 use App\Livewire\Admin\Customers\Form as AdminCustomersForm;
 use App\Livewire\Admin\Customers\Index as AdminCustomersIndex;
 use App\Livewire\Admin\Dashboard as AdminDashboard;
@@ -133,6 +135,16 @@ Route::prefix('{tenant:slug}')
 
                 Route::get('/vitrines/{showcaseId}/editar', AdminShowcasesForm::class)
                     ->name('tenant.admin.showcases.edit');
+
+                // Cupons
+                Route::get('/cupons', AdminCouponsIndex::class)
+                    ->name('tenant.admin.coupons.index');
+
+                Route::get('/cupons/novo', AdminCouponsForm::class)
+                    ->name('tenant.admin.coupons.create');
+
+                Route::get('/cupons/{couponId}/editar', AdminCouponsForm::class)
+                    ->name('tenant.admin.coupons.edit');
 
                 // Pedidos
                 Route::get('/pedidos', AdminOrdersIndex::class)

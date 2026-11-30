@@ -2,23 +2,23 @@
 
 Checkout, vitrine, carrinho e conta do cliente. O HTTP do pagamento online continua em `src/app/Http/Controllers/CLAUDE.md`. Login e cookie estão em `CustomerAuthService` (`src/app/Services/CLAUDE.md`) e nos middlewares `tenant`, `tenant.customer`, `tenant.customer.auth`.
 
-`Checkout` não grava pagamento online. `payOnline()` valida e dispara `checkout-mp-pay`. O script em `resources/views/livewire/tenant/checkout.blade.php` escuta esse evento e faz `POST /{tenant}/process_payment` (`TenantPaymentController`). Pix segue sem Brick (`flow: direct`, `formData` vazio). Cartão pede `cardBrick.getFormData()` e manda o token em `formData`. O servidor monta o corpo da cobrança.
+`Checkout` não grava pagamento online com total acima de zero. `payOnline()` valida e dispara `checkout-mp-pay`, salvo quando o total a pagar é zero: aí não dispara o evento, grava o pedido, limpa o carrinho e volta à home, como o manual. O script em `resources/views/livewire/tenant/checkout.blade.php` escuta esse evento e faz `POST /{tenant}/process_payment` (`TenantPaymentController`). Pix segue sem Brick (`flow: direct`, `formData` vazio). Cartão pede `cardBrick.getFormData()` e manda o token em `formData`. O servidor monta o corpo da cobrança. Total zero no POST responde `free`: o script trata como cobrança aceita e não abre Pix nem Brick.
 
 Eventos: `checkout-mp-init` (remonta o Brick com o payload do gateway), `checkout-mp-reset` (método manual), `checkout-retry` (tenta de novo depois de cancelado).
 
 ## O que é estado e o que é conta
 
-Públicos e editáveis pelo cliente: nome, telefone, e-mail, método, tipo de recebimento, bairro, endereço, dia e opção de agendamento. Total, linhas, taxa e mínimo são `#[Computed]`, relidos de `CartService` e `FulfillmentService` a cada request. O payload do calendário também é `#[Computed]`, relido de `SchedulingService`. O valor passado ao Brick é `totalCents` (subtotal + taxa da cotação). `createFromCart` refaz a conta.
+Públicos e editáveis pelo cliente: nome, telefone, e-mail, método, tipo de recebimento, bairro, endereço, dia, opção de agendamento e o código do cupom. Total, linhas, taxa, mínimo, desconto e códigos aplicados são `#[Computed]`, relidos de `CartService`, `FulfillmentService` e `CouponService` a cada request. O desconto não é propriedade pública. O payload do calendário também é `#[Computed]`, relido de `SchedulingService`. O valor passado ao Brick é `totalCents` (subtotal − desconto + taxa já ajustada). `createFromCart` refaz a conta.
 
-Métodos vêm de `settings.payment.methods` com `enabled`. Online só entra se `forMethod()->isConfigured()`. O primeiro habilitado começa selecionado. Trocar método, bairro, tipo ou e-mail reenvia `checkout-mp-init` com `payerEmail` só se o e-mail passa em `PaymentMethod::EMAIL_RULES`.
+Métodos vêm de `settings.payment.methods` com `enabled`. Online só entra se `forMethod()->isConfigured()`. O primeiro habilitado começa selecionado. Trocar método, bairro, tipo, cupom, quantidade, produto ou e-mail reenvia `checkout-mp-init` com `payerEmail` só se o e-mail passa em `PaymentMethod::EMAIL_RULES`.
 
 Cidade e UF nascem de `settings.address.city` / `address.state`. Cliente logado no guard `customer` preenche nome, telefone e e-mail.
 
-`placeOrderManual()` chama `OrderService::createFromCart` com `provider: manual` e o snapshot das instruções (no Pix manual, a chave entra no texto). E-mail obrigatório (`email`, max 180). Telefone opcional (`PhoneNumber`). Método tem de ser manual. Sucesso limpa o carrinho e volta para a home. Estoque curto devolve erro e mantém o carrinho. Não grava `checkout.order.*`.
+`placeOrderManual()` chama `OrderService::createFromCart` com `provider: manual` e o snapshot das instruções (no Pix manual, a chave entra no texto). Os códigos saem de `CartService`. `CouponException` tira o código recusado da sessão, mostra a mensagem no campo `coupon` e não grava o pedido. E-mail obrigatório (`email`, max 180). Telefone opcional (`PhoneNumber`). Método tem de ser manual. Sucesso limpa o carrinho e volta para a home. Estoque curto devolve erro e mantém o carrinho. Não grava `checkout.order.*`.
 
 Dia e opção públicos são revalidados; o payload do calendário é computado; `TenantHelper::isOpen()` continua sem recusar o pedido. `scheduled_on` é o dia `Y-m-d`. `schedule_option` é `kind|start|end`, com `end` vazio no horário simples. `placeOrderManual` manda isso para `createFromCart`; desligado, manda `[]`. O payload é `SchedulingService::calendar` em `#[Computed]`, não propriedade pública. `updatedScheduledOn` limpa a opção que não existe no dia novo. Data desabilitada não troca a que já estava marcada. Pausa e expediente não tiram o dia nem recusam o pedido.
 
-`payOnline()` exige e-mail com `PaymentMethod::EMAIL_RULES` e a mensagem do método. Telefone opcional. Não cria pedido. `payOnline` manda `schedule` no evento `checkout-mp-pay`, irmão de `fulfillment`; o script do POST encaminha. Desligado, manda vazio.
+`payOnline()` exige e-mail com `PaymentMethod::EMAIL_RULES` e a mensagem do método. Telefone opcional. Com total acima de zero, não cria pedido. `payOnline` com total zero não dispara `checkout-mp-pay`. Com total acima de zero, manda `schedule` no evento `checkout-mp-pay`, irmão de `fulfillment`; o script do POST encaminha. Desligado, manda vazio.
 
 ## Sessão, por tenant
 
@@ -27,10 +27,11 @@ Dia e opção públicos são revalidados; o payload do calendário é computado;
 | `checkout.nonce.{id}` | `mount` do checkout, ou o controller se faltar | idempotência; some quando a cobrança é aceita |
 | `checkout.order.{id}` | `finishCheckout` no controller | polling e a tela de espera |
 | `checkout.retry_cart.{id}` | o mesmo | itens para repor no carrinho |
+| `checkout.retry_coupons.{id}` | o mesmo, antes do `clear()` | códigos para repor se o pagamento cancelar |
 
 `awaitingPayment` só com o carrinho já vazio (recarga depois da cobrança). Pix em aberto vale até `pix_expires_at` + 10 min. Em aberto sem essa data (cartão, Pix antigo) vale `PixExpiration` + 5 min. Pago ou cancelado: 30 min; depois a tela volta a ser carrinho vazio.
 
-`retryAfterCancellation` só repõe o carrinho se o pedido da sessão está `cancelled` e não `paid`. Estoque que voltou pode já ter acabado: `add()` que falha é ignorado. Em seguida esquece order e retry cart e redireciona ao checkout.
+`retryAfterCancellation` só repõe linhas e códigos se o pedido da sessão está `cancelled` e não `paid`. Estoque que voltou pode já ter acabado: `add()` que falha é ignorado. Em seguida esquece order, retry cart e retry coupons e redireciona ao checkout.
 
 ## Vitrine
 
@@ -44,7 +45,7 @@ Home lista vitrines ativas da loja, `sort_order`, e descarta as que `getProducts
 
 ## Carrinho na tela
 
-`Cart` e `ProductShow` não têm regra própria. `lines` e `subtotalCents` são computadas de `CartService`. `shortfallCents` é o mínimo da loja menos o subtotal, sem taxa.
+`Cart` e `ProductShow` não têm regra própria. `lines` e `subtotalCents` são computadas de `CartService`. `shortfallCents` é o mínimo da loja menos o subtotal, sem taxa e sem desconto. O carrinho mostra subtotal, desconto e o valor dos produtos depois do desconto, e não mostra taxa. Cupom de frete grátis avisa que a entrega fica grátis. A descrição do cupom não aparece.
 
 `ProductShow.qty` é público. `add()` faz `max(1, qty)`, recusa estourar o estoque (`CartStockLimitException` no campo `qty`) e, se o produto deixou de estar ativo, o `firstOrFail` do serviço responde 404. Sucesso grava o flash e vai para `/carrinho`. `increment` / `decrement` / `remove` / `clear` são o serviço; estoque no incremento vira erro `stock`.
 
@@ -60,9 +61,9 @@ Os dois usam `AuthenticatesTenantCustomer`. O snapshot do Livewire reidrata `Cus
 
 ## Como Usar
 
-- Propriedade pública é o que o cliente pode alterar. Total, linhas, taxa e mínimo são `#[Computed]`, relidos de `CartService` e `FulfillmentService`.
+- Propriedade pública é o que o cliente pode alterar, inclusive o código do cupom. Total, linhas, taxa, mínimo, desconto e códigos aplicados são `#[Computed]`, relidos de `CartService`, `FulfillmentService` e `CouponService`.
 - Dia e opção públicos são revalidados; o payload do calendário é computado; `TenantHelper::isOpen()` continua sem recusar o pedido.
-- Pagamento online não nasce no componente. `payOnline()` valida o dia junto do recebimento e dispara `checkout-mp-pay` com `schedule` irmão de `fulfillment`. Desligado, manda vazio. O POST está em `resources/views/livewire/tenant/checkout.blade.php` e encaminha esse campo. Não mova esse script para `app.js` como limpeza.
+- Pagamento online com total acima de zero não nasce no componente. `payOnline()` com total zero não dispara `checkout-mp-pay`: grava o pedido e volta à home. Com total acima de zero, valida o dia junto do recebimento e dispara `checkout-mp-pay` com `schedule` irmão de `fulfillment`. Desligado, manda vazio. O POST está em `resources/views/livewire/tenant/checkout.blade.php` e encaminha esse campo. Não mova esse script para `app.js` como limpeza.
 - Pedido manual chama `OrderService::createFromCart`. Não grave `Order` no componente.
 - Conta usa `AuthenticatesTenantCustomer`. Leia e grave o `Customer` que o guard devolveu nesta request. `$this->customer` do snapshot sobrevive a logout e vem sem scope.
 - `TenantHelper::isOpen()` é texto de header. Não trave carrinho nem checkout com ele.

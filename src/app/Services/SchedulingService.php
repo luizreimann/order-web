@@ -562,7 +562,8 @@ class SchedulingService
         return null;
     }
 
-    private function timezone(Tenant $tenant): string
+    /** Fuso de `business_hours.timezone` se for identificador conhecido; senão `America/Sao_Paulo`. */
+    public function timezone(Tenant $tenant): string
     {
         $timezone = data_get($tenant->settings, 'business_hours.timezone');
 

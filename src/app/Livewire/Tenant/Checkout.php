@@ -7,6 +7,8 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Exceptions\BelowMinimumOrderException;
+use App\Exceptions\CartStockLimitException;
+use App\Exceptions\CouponException;
 use App\Exceptions\EmptyCartException;
 use App\Exceptions\FulfillmentException;
 use App\Exceptions\InsufficientStockException;
@@ -14,12 +16,14 @@ use App\Exceptions\SchedulingException;
 use App\Exceptions\UnsupportedPaymentMethodException;
 use App\Gateways\PaymentGatewayManager;
 use App\Http\Controllers\TenantPaymentController;
+use App\Livewire\Tenant\Concerns\ManagesCouponCode;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Tenant;
 use App\Rules\PhoneNumber;
 use App\Services\CartService;
+use App\Services\CouponService;
 use App\Services\FulfillmentService;
 use App\Services\OrderService;
 use App\Services\SchedulingService;
@@ -47,6 +51,9 @@ use Livewire\Component;
  *
  * @property-read list<array{product_id: string, product: \App\Models\Product, qty: int, unit_cents: int, total_cents: int, available: int|null}> $lines
  * @property-read int $totalCents
+ * @property-read int $discountCents
+ * @property-read int $chargedFeeCents
+ * @property-read bool $deliveryFeeWaived
  * @property-read string|null $paymentInstructions
  * @property-read int $subtotalCents
  * @property-read FulfillmentQuote|null $quote
@@ -62,9 +69,11 @@ use Livewire\Component;
  * @property-read list<array{value: string, label: string}> $scheduleOptions
  */
 #[Layout('layouts.app')]
-#[Title('Checkout')]
+#[Title('Encomenda')]
 class Checkout extends Component
 {
+    use ManagesCouponCode;
+
     public Tenant $tenant;
 
     public string $customer_name = '';
@@ -161,7 +170,8 @@ class Checkout extends Component
 
     private function refreshComputed(): void
     {
-        unset($this->quote, $this->totalCents);
+        $this->unsetCouponComputeds();
+        $this->dropRejectedCoupons();
     }
 
     private function refreshGatewayForm(): void
@@ -229,6 +239,12 @@ class Checkout extends Component
             return;
         }
 
+        if ($this->totalCents === 0) {
+            $this->placeFreeOnlineOrder();
+
+            return;
+        }
+
         $this->dispatch(
             'checkout-mp-pay',
             method: $method->value,
@@ -270,9 +286,30 @@ class Checkout extends Component
             }
         }
 
+        $savedCoupons = session()->get(TenantPaymentController::retryCouponsKey($this->tenant));
+
+        if (is_array($savedCoupons)) {
+            $codes = [];
+
+            foreach ($savedCoupons as $code) {
+                if (! is_string($code)) {
+                    continue;
+                }
+
+                $code = strtoupper(trim($code));
+
+                if ($code !== '') {
+                    $codes[] = $code;
+                }
+            }
+
+            session()->put(CartService::couponsKey($this->tenant), $codes);
+        }
+
         session()->forget([
             TenantPaymentController::orderKey($this->tenant),
             TenantPaymentController::retryCartKey($this->tenant),
+            TenantPaymentController::retryCouponsKey($this->tenant),
         ]);
 
         $this->redirectRoute('tenant.checkout', ['tenant' => $this->tenant->slug]);
@@ -455,11 +492,37 @@ class Checkout extends Component
         }
     }
 
-    /** Total EXIBIDO (e passado ao formulário do gateway): subtotal + taxa. O servidor o refaz. */
+    /**
+     * Taxa já com o frete grátis do cupom. Sem recebimento escolhido, ainda não há taxa:
+     * o centavo sentinela da cotação não entra no total.
+     */
+    #[Computed]
+    public function chargedFeeCents(): int
+    {
+        if ($this->quote === null) {
+            return 0;
+        }
+
+        return $this->couponQuote['fee_cents'];
+    }
+
+    /** Cupom zerou taxa de entrega que a loja ainda cobraria. Não mexe na retirada. */
+    #[Computed]
+    public function deliveryFeeWaived(): bool
+    {
+        $quote = $this->quote;
+
+        return $quote !== null
+            && $quote->type->isDelivery()
+            && $quote->feeCents > 0
+            && $this->chargedFeeCents === 0;
+    }
+
+    /** Total a pagar: subtotal − desconto + taxa já ajustada. O servidor o refaz. */
     #[Computed]
     public function totalCents(): int
     {
-        return $this->subtotalCents + ($this->quote->feeCents ?? 0);
+        return $this->subtotalCents - $this->discountCents + $this->chargedFeeCents;
     }
 
     #[Computed]
@@ -870,6 +933,75 @@ class Checkout extends Component
         return $options;
     }
 
+    /**
+     * Total a pagar zero: o mesmo fechamento do manual, sem evento do Brick e sem cobrança.
+     */
+    private function placeFreeOnlineOrder(): void
+    {
+        $method = $this->selectedOnlineMethod();
+
+        if ($method === null) {
+            return;
+        }
+
+        $carts = app(CartService::class);
+        $cart = $carts->items($this->tenant);
+        $codes = $carts->coupons($this->tenant);
+        $provider = $method->provider();
+
+        try {
+            $provider = app(PaymentGatewayManager::class)->forMethod($method, $this->tenant)->key();
+        } catch (UnsupportedPaymentMethodException) {
+            // Não há o que cobrar. O método escolhido continua no pedido.
+        }
+
+        try {
+            app(OrderService::class)->createFromCart(
+                $this->tenant,
+                [
+                    'name' => $this->customer_name,
+                    'email' => $this->customer_email,
+                    'phone' => $this->customer_phone,
+                ],
+                $cart,
+                $method->value,
+                ['provider' => $provider],
+                $this->fulfillmentInput(),
+                $this->scheduleInput(),
+                $codes,
+            );
+        } catch (CouponException $e) {
+            $this->dropRejectedCoupons();
+
+            if (! $this->getErrorBag()->has('coupon')) {
+                $this->addError('coupon', (string) ($e->errors['coupon'] ?? $e->getMessage()));
+            }
+
+            return;
+        } catch (SchedulingException $e) {
+            $this->addSchedulingErrors($e);
+
+            return;
+        } catch (EmptyCartException|BelowMinimumOrderException $e) {
+            $this->addError('cart', $e->getMessage());
+
+            return;
+        } catch (FulfillmentException $e) {
+            $this->addFulfillmentErrors($e);
+
+            return;
+        } catch (InsufficientStockException $e) {
+            $this->addError('cart', $e->getMessage().' Ajuste o carrinho e tente novamente.');
+
+            return;
+        }
+
+        app(CartService::class)->clear($this->tenant);
+        session()->flash('status', 'Pedido enviado!');
+
+        $this->redirectRoute('tenant.home', ['tenant' => $this->tenant->slug]);
+    }
+
     public function placeOrderManual(OrderService $orderService): void
     {
         $this->forgetStaleScheduledOn();
@@ -891,7 +1023,9 @@ class Checkout extends Component
             return;
         }
 
-        $cart = app(CartService::class)->items($this->tenant);
+        $carts = app(CartService::class);
+        $cart = $carts->items($this->tenant);
+        $codes = $carts->coupons($this->tenant);
 
         try {
             $orderService->createFromCart(
@@ -909,7 +1043,16 @@ class Checkout extends Component
                 ],
                 $this->fulfillmentInput(),
                 $this->scheduleInput(),
+                $codes,
             );
+        } catch (CouponException $e) {
+            $this->dropRejectedCoupons();
+
+            if (! $this->getErrorBag()->has('coupon')) {
+                $this->addError('coupon', (string) ($e->errors['coupon'] ?? $e->getMessage()));
+            }
+
+            return;
         } catch (SchedulingException $e) {
             $this->addSchedulingErrors($e);
 
@@ -937,8 +1080,99 @@ class Checkout extends Component
         $this->redirectRoute('tenant.home', ['tenant' => $this->tenant->slug]);
     }
 
+    public function increment(string $productId): void
+    {
+        $this->resetErrorBag('stock');
+
+        try {
+            app(CartService::class)->increment($this->tenant, $productId);
+        } catch (CartStockLimitException $e) {
+            $this->addError('stock', $e->getMessage());
+        }
+
+        $this->refreshComputed();
+        $this->refreshGatewayForm();
+    }
+
+    public function decrement(string $productId): void
+    {
+        app(CartService::class)->decrement($this->tenant, $productId);
+        $this->refreshComputed();
+        $this->refreshGatewayForm();
+    }
+
+    public function remove(string $productId): void
+    {
+        app(CartService::class)->remove($this->tenant, $productId);
+        $this->refreshComputed();
+        $this->refreshGatewayForm();
+    }
+
+    protected function couponPhone(): ?string
+    {
+        $phone = trim($this->customer_phone);
+
+        return $phone === '' ? null : $phone;
+    }
+
+    protected function makeCouponQuote(): array
+    {
+        $cart = app(CartService::class);
+        $codes = $cart->coupons($this->tenant);
+        $fulfillment = $this->quote;
+        $type = FulfillmentType::tryFrom($this->fulfillment_type) ?? FulfillmentType::Delivery;
+        $fee = CartService::UNCHOSEN_DELIVERY_FEE_CENTS;
+
+        if ($fulfillment !== null) {
+            $type = $fulfillment->type;
+            $fee = $fulfillment->feeCents;
+        }
+
+        $phone = $this->couponPhone();
+
+        return app(CouponService::class)->quote(
+            $this->tenant,
+            $this->couponLines(),
+            $codes,
+            $type,
+            $fee,
+            $phone,
+            $cart->couponUsages($this->tenant, $codes, $phone),
+        );
+    }
+
+    protected function keepsRejectedCoupon(string $message): bool
+    {
+        return false;
+    }
+
+    protected function afterCouponsChanged(): void
+    {
+        $this->refreshComputed();
+        $this->refreshGatewayForm();
+    }
+
+    protected function unsetCouponComputeds(): void
+    {
+        unset(
+            $this->lines,
+            $this->subtotalCents,
+            $this->quote,
+            $this->shortfallCents,
+            $this->couponQuote,
+            $this->discountCents,
+            $this->chargedFeeCents,
+            $this->deliveryFeeWaived,
+            $this->totalCents,
+            $this->visibleCoupons,
+            $this->warnsFreeShipping,
+        );
+    }
+
     public function render()
     {
+        $this->dropRejectedCoupons();
+
         // Formulário do gateway: o do método escolhido ou, se o escolhido é manual, o do
         // primeiro método online habilitado (a seção fica na página, só oculta).
         $online = $this->selectedOnlineMethod()

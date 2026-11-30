@@ -4,6 +4,7 @@ namespace Tests\Feature\Authorization;
 
 use App\Enums\Role;
 use App\Models\Category;
+use App\Models\Coupon;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Payment;
@@ -53,6 +54,7 @@ class PoliciesMatrixTest extends TestCase
             'category' => [Category::class, $crud],
             'customer' => [Customer::class, $crud],
             'showcase' => [Showcase::class, $crud],
+            'coupon' => [Coupon::class, $crud],
             'order' => [Order::class, ['view', 'update']],
         ];
     }
@@ -64,6 +66,7 @@ class PoliciesMatrixTest extends TestCase
             Category::class => Category::factory()->make(['tenant_id' => $tenant->id]),
             Customer::class => Customer::factory()->make(['tenant_id' => $tenant->id]),
             Showcase::class => Showcase::factory()->make(['tenant_id' => $tenant->id]),
+            Coupon::class => Coupon::factory()->make(['tenant_id' => $tenant->id]),
             Order::class => Order::factory()->make(['tenant_id' => $tenant->id]),
             Payment::class => (new Payment)->forceFill(['tenant_id' => $tenant->id]),
             default => throw new \InvalidArgumentException($class),
@@ -116,7 +119,7 @@ class PoliciesMatrixTest extends TestCase
         $adminA = $this->actor(Role::TenantAdmin, $this->a);
         $platform = $this->actor(Role::PlatformAdmin, null);
 
-        foreach (['view', 'manageSettings', 'updateSlug', 'manageIntegrations', 'managePaymentMethods', 'toggleStoreStatus'] as $ability) {
+        foreach (['view', 'manageCatalog', 'manageSettings', 'updateSlug', 'manageIntegrations', 'managePaymentMethods', 'toggleStoreStatus'] as $ability) {
             $this->assertTrue(Gate::forUser($adminA)->allows($ability, $this->a), "Tenant::{$ability} próprio");
             $this->assertFalse(Gate::forUser($adminA)->allows($ability, $this->b), "Tenant::{$ability} de outro tenant");
             $this->assertFalse(Gate::forUser($platform)->allows($ability, $this->a), "Tenant::{$ability} platform_admin");

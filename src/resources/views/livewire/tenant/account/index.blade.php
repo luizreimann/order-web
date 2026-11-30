@@ -36,7 +36,7 @@
                             <div class="col-md-6">
                                 <x-card muted>
                                     <div class="vstack gap-2">
-                                        <x-section-title sub>Email</x-section-title>
+                                        <x-section-title sub>E-mail</x-section-title>
                                         <p class="mb-0">{{ $customer->email ?: 'Não informado' }}</p>
                                     </div>
                                 </x-card>

@@ -9,7 +9,7 @@
         <x-card>
             <div class="vstack gap-3">
                 <x-form-check switch name="enabled" label="Aceitar encomenda com dia e horário"
-                              help="Desligado, o checkout não pede dia nem horário."
+                              help="Desligado, a encomenda não pede dia nem horário."
                               wire:model.live="enabled" />
 
                 <div class="row g-3">

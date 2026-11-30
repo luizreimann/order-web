@@ -64,7 +64,7 @@
                 @endif
 
                 <div class="mt-3 text-muted small">
-                    Você poderá revisar o carrinho e escolher o método de pagamento no checkout.
+                    Você poderá revisar o carrinho e escolher o método de pagamento na encomenda.
                 </div>
             </x-card>
         </div>
