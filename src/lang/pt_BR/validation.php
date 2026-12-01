@@ -19,6 +19,7 @@ return [
     'timezone' => 'O campo :attribute não é um fuso válido.',
     'uploaded' => 'Não foi possível enviar :attribute.',
     'url' => 'O campo :attribute precisa ser um endereço válido.',
+    'uuid' => 'O campo :attribute precisa ser um UUID válido.',
 
     'between' => [
         'numeric' => 'O campo :attribute precisa estar entre :min e :max.',

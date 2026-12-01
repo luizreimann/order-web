@@ -21,6 +21,12 @@ class PaymentMethodTest extends TestCase
         $this->assertFalse(PaymentMethod::PIX_MANUAL->isMercadoPago());
     }
 
+    public function test_is_mercado_pago_stays_false_for_pagarme_methods(): void
+    {
+        $this->assertFalse(PaymentMethod::PAGARME_PIX->isMercadoPago());
+        $this->assertFalse(PaymentMethod::PAGARME_CREDIT_CARD->isMercadoPago());
+    }
+
     public function test_is_manual_returns_true_for_manual_methods(): void
     {
         $this->assertTrue(PaymentMethod::CASH_ON_DELIVERY->isManual());
@@ -35,12 +41,20 @@ class PaymentMethodTest extends TestCase
         $this->assertFalse(PaymentMethod::MP_DEBIT_CARD->isManual());
     }
 
+    public function test_is_manual_returns_false_for_pagarme_methods(): void
+    {
+        $this->assertFalse(PaymentMethod::PAGARME_PIX->isManual());
+        $this->assertFalse(PaymentMethod::PAGARME_CREDIT_CARD->isManual());
+    }
+
     public function test_provider_returns_correct_value(): void
     {
         $this->assertEquals('manual', PaymentMethod::CASH_ON_DELIVERY->provider());
         $this->assertEquals('manual', PaymentMethod::PIX_MANUAL->provider());
         $this->assertEquals('mercadopago', PaymentMethod::MP_PIX->provider());
         $this->assertEquals('mercadopago', PaymentMethod::MP_CREDIT_CARD->provider());
+        $this->assertEquals('pagarme', PaymentMethod::PAGARME_PIX->provider());
+        $this->assertEquals('pagarme', PaymentMethod::PAGARME_CREDIT_CARD->provider());
     }
 
     public function test_label_returns_correct_value(): void
@@ -49,19 +63,23 @@ class PaymentMethodTest extends TestCase
         $this->assertEquals('PIX (Chave)', PaymentMethod::PIX_MANUAL->label());
         $this->assertEquals('PIX (Mercado Pago)', PaymentMethod::MP_PIX->label());
         $this->assertEquals('Cartão de crédito (Mercado Pago)', PaymentMethod::MP_CREDIT_CARD->label());
+        $this->assertEquals('PIX (Pagar.me)', PaymentMethod::PAGARME_PIX->label());
+        $this->assertEquals('Cartão de crédito (Pagar.me)', PaymentMethod::PAGARME_CREDIT_CARD->label());
     }
 
     public function test_all_ids_returns_all_method_ids(): void
     {
         $ids = PaymentMethod::allIds();
 
-        $this->assertCount(6, $ids);
+        $this->assertCount(8, $ids);
         $this->assertContains('cash_on_delivery', $ids);
         $this->assertContains('card_on_delivery', $ids);
         $this->assertContains('pix_manual', $ids);
         $this->assertContains('mp_pix', $ids);
         $this->assertContains('mp_credit_card', $ids);
         $this->assertContains('mp_debit_card', $ids);
+        $this->assertContains('pagarme_pix', $ids);
+        $this->assertContains('pagarme_credit_card', $ids);
     }
 
     public function test_manual_ids_returns_only_manual_method_ids(): void
@@ -84,13 +102,15 @@ class PaymentMethodTest extends TestCase
         $this->assertContains('mp_credit_card', $ids);
         $this->assertContains('mp_debit_card', $ids);
         $this->assertNotContains('cash_on_delivery', $ids);
+        $this->assertNotContains('pagarme_pix', $ids);
+        $this->assertNotContains('pagarme_credit_card', $ids);
     }
 
     public function test_default_config_returns_correct_structure(): void
     {
         $config = PaymentMethod::defaultConfig();
 
-        $this->assertCount(6, $config);
+        $this->assertCount(8, $config);
 
         foreach ($config as $method) {
             $this->assertArrayHasKey('id', $method);
@@ -136,6 +156,31 @@ class PaymentMethodTest extends TestCase
         $this->assertTrue(PaymentMethod::isMercadoPagoId('mp_pix'));
         $this->assertTrue(PaymentMethod::isMercadoPagoId('mp_credit_card'));
         $this->assertFalse(PaymentMethod::isMercadoPagoId('cash_on_delivery'));
+        $this->assertFalse(PaymentMethod::isMercadoPagoId('pagarme_pix'));
+        $this->assertFalse(PaymentMethod::isMercadoPagoId('pagarme_credit_card'));
         $this->assertFalse(PaymentMethod::isMercadoPagoId('invalid_method'));
+    }
+
+    public function test_pagarme_methods_start_disabled_with_provider_and_label(): void
+    {
+        $config = collect(PaymentMethod::defaultConfig())->keyBy('id');
+
+        $this->assertFalse($config['pagarme_pix']['enabled']);
+        $this->assertEquals('pagarme', $config['pagarme_pix']['provider']);
+        $this->assertEquals('PIX (Pagar.me)', $config['pagarme_pix']['label']);
+
+        $this->assertFalse($config['pagarme_credit_card']['enabled']);
+        $this->assertEquals('pagarme', $config['pagarme_credit_card']['provider']);
+        $this->assertEquals('Cartão de crédito (Pagar.me)', $config['pagarme_credit_card']['label']);
+    }
+
+    public function test_is_online_pix_includes_both_pix_gateways_and_excludes_cards(): void
+    {
+        $this->assertTrue(PaymentMethod::MP_PIX->isOnlinePix());
+        $this->assertTrue(PaymentMethod::PAGARME_PIX->isOnlinePix());
+        $this->assertFalse(PaymentMethod::PAGARME_CREDIT_CARD->isOnlinePix());
+        $this->assertFalse(PaymentMethod::MP_CREDIT_CARD->isOnlinePix());
+        $this->assertFalse(PaymentMethod::MP_DEBIT_CARD->isOnlinePix());
+        $this->assertFalse(PaymentMethod::PIX_MANUAL->isOnlinePix());
     }
 }

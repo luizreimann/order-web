@@ -13,8 +13,8 @@ use Illuminate\Contracts\Container\Container;
  * Resolve o gateway de pagamento por provedor / método / tenant (D4, E3.5).
  *
  * Registrado como singleton em `AppServiceProvider`. A chave é o provedor de
- * `PaymentMethod::provider()` (`manual` | `mercadopago`); `manual` NÃO tem gateway
- * (pedido manual não cobra online) e `forMethod()` lança para ele.
+ * `PaymentMethod::provider()` (`manual` | `mercadopago` | `pagarme`); `manual` NÃO tem
+ * gateway (pedido manual não cobra online) e `forMethod()` lança para ele.
  *
  * Resolução do provedor de um método para um tenant:
  *  1. `settings.payment.methods[id=<método>].provider` do tenant, se preenchido (é o
@@ -38,6 +38,7 @@ class PaymentGatewayManager
     public function __construct(private readonly Container $container)
     {
         $this->extend('mercadopago', fn () => $this->container->make(MercadoPagoGateway::class));
+        $this->extend('pagarme', fn () => $this->container->make(PagarmeGateway::class));
     }
 
     /**

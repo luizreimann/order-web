@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\Showcase;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\EncryptionHelper;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,9 @@ use RuntimeException;
  *  - nenhuma tela do E2E depende de `now()`: o relógio NÃO é congelado (ver e2e/support/fixtures.ts) e a
  *    loja nunca fecha sozinha por horário (`auto_close` desligado);
  *  - fonte do tema = `system` (nenhuma requisição ao Google Fonts);
- *  - Mercado Pago NÃO configurado (nenhuma chamada externa; só métodos manuais habilitados).
+ *  - a loja A guarda credencial de teste do Mercado Pago e do Pagar.me no mesmo bloco
+ *    `payment` (nada é cobrado). As duas formas do Pagar.me e as do Mercado Pago, inclusive
+ *    o débito, nascem ligadas. A loja B segue só com os métodos manuais.
  *
  * Idempotente: apaga o que pertence aos dois tenants do E2E e recria. Roda com
  * `php artisan db:seed --class=E2eSeeder --force` num banco recém-migrado.
@@ -140,7 +143,17 @@ class E2eSeeder extends Seeder
                 ],
                 'social' => ['instagram' => 'https://instagram.com/loja-e2e'],
                 'seo' => ['meta_title' => 'Loja E2E', 'meta_description' => 'Loja de testes automatizados.'],
-                'payment' => ['methods' => $this->paymentMethods()],
+                'payment' => [
+                    'methods' => $this->paymentMethods(online: true),
+                    'mercadopago' => [
+                        'public_key' => 'APP_USR-public-key-e2e-0001',
+                        'access_token' => EncryptionHelper::encryptIfNeeded('APP_USR-0000000000000000-fake-token-1234'),
+                    ],
+                    'pagarme' => [
+                        'public_key' => 'pk_test_e2e_0001',
+                        'secret_key' => EncryptionHelper::encryptIfNeeded('sk_test_e2e_fake_secret_0001'),
+                    ],
+                ],
             ],
         ])->save();
 
@@ -233,13 +246,20 @@ class E2eSeeder extends Seeder
         return $days;
     }
 
-    /** @return list<array<string, mixed>> */
-    private function paymentMethods(): array
+    /**
+     * Manuais de sempre. Com `$online`, liga o Pix, o crédito e o débito do Mercado Pago
+     * e as duas formas do Pagar.me. Sem a credencial no bloco `payment`, a tela não as mostra.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function paymentMethods(bool $online = false): array
     {
         $methods = [];
+        $onlineIds = ['mp_pix', 'mp_credit_card', 'mp_debit_card', 'pagarme_pix', 'pagarme_credit_card'];
 
         foreach (PaymentMethod::defaultConfig() as $method) {
-            $enabled = in_array($method['id'], ['cash_on_delivery', 'pix_manual'], true);
+            $enabled = in_array($method['id'], ['cash_on_delivery', 'pix_manual'], true)
+                || ($online && in_array($method['id'], $onlineIds, true));
             $method['enabled'] = $enabled;
 
             if ($method['id'] === 'cash_on_delivery') {

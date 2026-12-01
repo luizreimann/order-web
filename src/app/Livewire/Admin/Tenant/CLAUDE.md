@@ -68,9 +68,15 @@ Rota `/{tenant}/admin/pagamentos`. Ver a tela exige `TenantPolicy::managePayment
 
 ## Métodos (`settings.payment.methods`)
 
-Lista normalizada por `PaymentMethod::allIds()`. Id desconhecido ou duplicado sai. Método do enum que faltava no JSON entra com `defaultConfig()` (manuais ligados, Mercado Pago desligado). Cada item: `id`, `provider`, `label` (2–80), `enabled`, `instructions` (até 1500), `config`. Pix manual guarda a chave em `config.pix_key` (até 255).
+A aba Métodos é uma lista só, a badge ao lado do nome sai do provider (Manual, Mercado Pago ou Pagar.me), e a forma de gateway só entra com a credencial que cobra, sem a permissão de ver segredo.
 
-`saveMethods()` grava a lista inteira. Não mexe em `payment.mercadopago`. Método Mercado Pago ligado sem public key e access token não aparece em `enabledMethods` (a loja também o esconde no checkout).
+Um `tbody[data-sortable]`. Sem bloco separado e sem alerta de gateway faltando. A ordem da lista é a ordem da Prévia. O título do card é Prévia. A prévia mostra só as formas ligadas.
+
+Lista normalizada por `PaymentMethod::allIds()`. Id desconhecido ou duplicado sai. `normalizePaymentMethods` grava `PaymentMethod::provider()`, não o valor enviado. Método do enum que faltava no JSON entra com `defaultConfig()` (manuais ligados; Mercado Pago e Pagar.me desligados, também em loja que já existia). Cada item: `id`, `provider`, `label` (2–80), `enabled`, `instructions` (até 1500), `config`. Pix manual guarda a chave em `config.pix_key` (até 255).
+
+Forma manual entra sempre. Forma de gateway só entra na lista e na Prévia quando `isConfigured()` é verdadeiro (public key e segredo decifrável). Não olha `manageIntegrations` nem o teste de conexão. Quem não vê segredo continua sem a aba de credencial e ainda vê a forma, se a loja tem essa credencial. Sumir da lista não apaga a linha: apagar a secret key esconde a forma; gravar a credencial de novo a devolve no mesmo índice. Reordenar mexe só nas linhas visíveis e reinsere as ocultas no índice que tinham.
+
+`saveMethods()` grava a lista inteira. Não mexe em `payment.mercadopago` nem em `payment.pagarme`. Quem não tem `managePaymentMethods` não grava. Abrir a aba não grava.
 
 ## Credenciais (`settings.payment.mercadopago`)
 
@@ -80,13 +86,26 @@ Salvar com argumento vazio preserva o segredo cifrado. Preenchido substitui via 
 
 A URL do painel é `WebhookUrl::for(APP_URL, 'mercadopago', tenantId)`: `https` público, porta 443, sem localhost, IP privado ou TLD local. Fora isso a computed devolve null (o Mercado Pago não alcançaria). O id do tenant roteia; quem autentica é o webhook secret. Tópico no painel: Order. A cobrança não envia `notification_url`.
 
+## Credenciais (`settings.payment.pagarme`)
+
+`secret_key` e `webhook_password` são write-only, no gesto de `saveIntegrations`: argumento de `savePagarmeIntegrations` e `testPagarmeConnection`, nunca no snapshot. Máscara `••••` + 4 últimos; segredo com menos de 8 caracteres não revela nada. Public key é visível. Quem não tem `manageIntegrations` não vê public key, máscara, URL nem teste.
+
+`savePagarmeIntegrations` faz `data_set` do bloco inteiro (`public_key` em texto claro, segredos cifrados com `EncryptionHelper`). Chave irmã `payment.mercadopago` e `payment.methods` sobrevivem. Chave extra dentro de `pagarme` é descartada. Vazio preserva o cifrado. `clearPagarmeSecretKey` / `clearPagarmeWebhookPassword` gravam null. O usuário do Basic é `quitanda`, mostrado no passo a passo, e não entra no JSON.
+
+Teste com argumento vazio usa a secret key salva; a digitada fica só em memória, num clone do tenant. Chama `PagarmeGateway::testConnection` (`GET /orders?page=1&size=1`, timeout 30, TLS). Não cria order. Exceção não vai para log nem flash. Sem credencial o status é descartado.
+
+A URL é `WebhookUrl::for(APP_URL, 'pagarme', tenantId)`. Fora de https público, null. O texto manda criar o webhook em Configurações, ligar a autenticação, usuário `quitanda`, senha igual à gravada, e os eventos `order.paid`, `order.payment_failed`, `order.canceled`, `charge.paid`, `charge.pending`, `charge.payment_failed` e `charge.refunded`. A cobrança não envia `notification_url`.
+
+`mpConnectionStatus` e `pagarmeConnectionStatus` são propriedade do componente, não coluna. Reabrir a tela zera os dois. A badge da integração não diz «Não verificado», nos dois gateways: sem credencial é «Não configurado»; com credencial gravada e status vazio a tela não desenha badge; teste que passa mostra «Conectado» e o que falha mostra «Falha na conexão». Salvar ou apagar a credencial zera o status.
+
 `recentPayments`: 10 últimos da loja, `viewAny` em `Payment`. Não incluí-los em log com `meta` (pode ter dado de Pix).
 
 ## Como Usar
 
 - `save()` substitui o bloco inteiro com `data_set`. Chave irmã em `settings` sobrevive. Chave extra dentro do bloco some. Não faça merge que preserve lixo dentro do bloco, e não apague a irmã.
 - Dinheiro do formulário entra em reais. O JSON guarda centavos via `Money::toCents`. Inválido não vira 0.
-- Segredo não é propriedade pública. Copie `saveIntegrations` e `testMercadoPagoConnection`: o valor é argumento, a tela mostra máscara, vazio preserva o que está cifrado.
+- Segredo não é propriedade pública. Copie `saveIntegrations` e `testMercadoPagoConnection`: o valor é argumento, a tela mostra máscara, vazio preserva o que está cifrado. O bloco `pagarme` segue o mesmo gesto e substitui o bloco inteiro. A badge da integração não tem «Não verificado».
+- A lista de métodos é uma só. A badge sai do `provider`. Forma de gateway só com `isConfigured()`, sem `manageIntegrations`. A lista não usa `isMercadoPagoIntegrated()`.
 - Slug é coluna, não JSON. Ver a tela é `manageSettings`. Gravar é `updateSlug`.
 - O formulário de entrega recusa gravar retirada e entrega ambas desligadas. Se o JSON já estiver assim, `FulfillmentService` cai em retirada. Não transforme esse fallback em erro 500.
 - Agendamento substitui só o bloco `scheduling`. Capacidade vazia grava null; 0 grava 0. A folga entra por `addOffDay`, sem campo de texto.

@@ -10,6 +10,8 @@ enum PaymentMethod: string
     case MP_PIX = 'mp_pix';
     case MP_CREDIT_CARD = 'mp_credit_card';
     case MP_DEBIT_CARD = 'mp_debit_card';
+    case PAGARME_PIX = 'pagarme_pix';
+    case PAGARME_CREDIT_CARD = 'pagarme_credit_card';
 
     /**
      * Regras do e-mail dos métodos online (o `payer.email` do gateway). `filter` recusa o que o
@@ -29,7 +31,10 @@ enum PaymentMethod: string
     /** Pix cobrado por gateway (gera QR/copia e cola), não a "chave Pix" manual. */
     public function isOnlinePix(): bool
     {
-        return $this === self::MP_PIX;
+        return in_array($this, [
+            self::MP_PIX,
+            self::PAGARME_PIX,
+        ], true);
     }
 
     public function isManual(): bool
@@ -43,7 +48,10 @@ enum PaymentMethod: string
 
     public function provider(): string
     {
-        return $this->isMercadoPago() ? 'mercadopago' : 'manual';
+        return match ($this) {
+            self::PAGARME_PIX, self::PAGARME_CREDIT_CARD => 'pagarme',
+            default => $this->isMercadoPago() ? 'mercadopago' : 'manual',
+        };
     }
 
     public function label(): string
@@ -55,6 +63,8 @@ enum PaymentMethod: string
             self::MP_PIX => 'PIX (Mercado Pago)',
             self::MP_CREDIT_CARD => 'Cartão de crédito (Mercado Pago)',
             self::MP_DEBIT_CARD => 'Cartão de débito (Mercado Pago)',
+            self::PAGARME_PIX => 'PIX (Pagar.me)',
+            self::PAGARME_CREDIT_CARD => 'Cartão de crédito (Pagar.me)',
         };
     }
 

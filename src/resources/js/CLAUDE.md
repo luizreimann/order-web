@@ -10,6 +10,8 @@ Não há regra de pedido, preço ou estoque aqui. O servidor recalcula.
 
 `document-mask.js` é importado por `admin.js` e não entra em `app.js`. Formata só o input `data-document-mask`: letra não entra, o 15º dígito não entra. Até 11, `000.000.000-00`. Do 12º ao 14º, `00.000.000/0000-00`. Colar só números cai na mesma máscara. O script só formata, não decide validade. O valor que o Livewire envia é o texto mascarado. `morph.updated` reformata.
 
+`cpf-mask.js` é importado por `app.js` e não entra em `admin.js`. Formata só o input `data-cpf-mask`: letra não entra, o 12º dígito não entra, a máscara fica `000.000.000-00` e não vira CNPJ. Colar só números cai na mesma máscara. O script só formata, não decide validade. O valor que o Livewire envia é o texto mascarado. `morph.updated` reformata. Não é o `document-mask.js`.
+
 `schedule-calendar.js` não calcula vaga, antecedência nem folga: pinta o payload do servidor no checkout e remonta no `morph.updated`. No admin, o mesmo widget só chama `addOffDay`. O POST do checkout não vem para este diretório. Semana no domingo. Célula `off` mostra `Folga` e célula `full` mostra `Lotado`.
 
 `admin/theme.js`: `localStorage.theme` é `light` ou `dark`. A pintura antes do primeiro frame é o script inline do layout, com a mesma regra. Ids: `themeToggleBtn` e `themeToggleBtnMobile`.
@@ -30,6 +32,7 @@ Não há regra de pedido, preço ou estoque aqui. O servidor recalcula.
 - O QR do WhatsApp é `data-whatsapp-qr` desenhado por `admin.js` com `qrcode` pinado no lock. O script não decide conexão. Sem CDN.
 - A máscara de telefone é `phone-mask.js`, no input `data-phone-mask`. O script não decide login, pedido nem DDD. Não troque o `wire:model` do campo. O `id` `customerPhoneInput` permanece.
 - A máscara de documento é `document-mask.js`, no input `data-document-mask`, só no painel. O script só formata, não decide validade. Não entra em `app.js`.
+- A máscara de CPF da loja é `cpf-mask.js`, no input `data-cpf-mask`, importada por `app.js`. Letra não entra. O 12º dígito não entra. Não vira CNPJ. O script só formata, não decide validade. Não entra em `admin.js`.
 - `schedule-calendar.js` não calcula vaga, antecedência nem folga. No checkout pinta o JSON `data-schedule-calendar` e remonta no `morph.updated`, sem `wire:ignore`. No admin só chama `addOffDay` com o `Y-m-d` da célula, sem `toISOString()`. Semana no domingo, mesmo com o locale `pt` na segunda. Célula `off` mostra `Folga` e célula `full` mostra `Lotado`. O POST do checkout não vem para este diretório.
 
 ## Exemplo Real
@@ -42,6 +45,7 @@ Não há regra de pedido, preço ou estoque aqui. O servidor recalcula.
 > - `src/resources/js/schedule-calendar.js` — payload no checkout, `addOffDay` no admin, `morph.updated`.
 > - `src/resources/js/phone-mask.js` — só formata `data-phone-mask`. Não decide login, pedido nem DDD.
 > - `src/resources/js/document-mask.js` — só formata `data-document-mask`. Não decide validade.
+> - `src/resources/js/cpf-mask.js` — só formata `data-cpf-mask`. Não vira CNPJ. Não decide validade.
 
 ## Manutenção deste arquivo
 

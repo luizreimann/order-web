@@ -17,9 +17,11 @@ use App\Models\OrderCoupon;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Tenant;
+use App\Support\CpfCnpj;
 use App\Support\Phone;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class OrderService
 {
@@ -53,6 +55,8 @@ class OrderService
      * Com o agendamento desligado, a data enviada é ignorada.
      * `$couponCodes`: códigos que o chamador leu em `CartService`, na ordem da sessão. Não vêm
      * do array de cliente.
+     * `$customerData` traz `name`, `email`, `phone` e `document` (CPF). O documento gravado é o
+     * canônico de 11 dígitos. CNPJ, inválido e vazio lançam no campo `customer_document`.
      *
      * @param  array{type?: string|null, region_id?: string|null, address?: array<string, mixed>}  $fulfillment
      * @param  array<string, mixed>  $schedule
@@ -63,6 +67,7 @@ class OrderService
      * @throws FulfillmentException tipo não oferecido, bairro ou endereço inválidos
      * @throws SchedulingException dia ausente, fechado, sem vaga ou opção que não está cadastrada
      * @throws CouponException código recusado; nada do pedido fica gravado
+     * @throws ValidationException CPF ausente ou que não tem 11 dígitos canônicos; nada é gravado
      * @throws InsufficientStockException produto com `track_inventory` sem saldo
      */
     public function createFromCart(
@@ -139,6 +144,9 @@ class OrderService
             $chargedFeeCents = $couponQuote['fee_cents'];
             $totalCents = $subtotalCents - $discountCents + $chargedFeeCents;
 
+            // CPF antes de qualquer escrita. CNPJ, inválido e vazio não criam cliente nem pedido.
+            $customerDocument = $this->customerDocument($customerData);
+
             $customer = $this->resolveCustomer($tenant, $customerData);
 
             // ANTES de Order::create: se faltar estoque falha cedo e o contador de pedidos
@@ -166,6 +174,7 @@ class OrderService
                 'payment_status' => $totalCents === 0 ? PaymentStatus::PAID : PaymentStatus::UNPAID,
                 'payment_method' => $paymentMethod,
                 'customer_name' => $customerData['name'] ?? $customer->name,
+                'customer_document' => $customerDocument,
                 'customer_phone' => $customerData['phone'] ?? $customer->phone,
                 'fulfillment_type' => $quote->type,
                 'scheduled_for' => $scheduledFor,
@@ -183,6 +192,28 @@ class OrderService
 
             return $order;
         });
+    }
+
+    /**
+     * CPF de quem paga, a partir da chave `document` do array de cliente.
+     * Não lê `settings.store`. Só grava os 11 dígitos de {@see CpfCnpj::canonical}.
+     *
+     * @param  array<string, mixed>  $customerData
+     *
+     * @throws ValidationException campo `customer_document`; a transação não cria pedido
+     */
+    private function customerDocument(array $customerData): string
+    {
+        $raw = $customerData['document'] ?? null;
+        $canonical = is_string($raw) ? CpfCnpj::canonical($raw) : null;
+
+        if ($canonical === null || strlen($canonical) !== 11) {
+            throw ValidationException::withMessages([
+                'customer_document' => 'Informe um CPF válido.',
+            ]);
+        }
+
+        return $canonical;
     }
 
     /**

@@ -40,16 +40,20 @@ class ReconcilePayments extends Command
         $limit = max(1, (int) $this->option('limit'));
         $pixOnly = (bool) $this->option('pix-only');
         $cutoff = now()->subMinutes($minutes);
+        $onlinePix = array_values(array_map(
+            fn (PaymentMethod $method) => $method->value,
+            array_filter(PaymentMethod::cases(), fn (PaymentMethod $method) => $method->isOnlinePix()),
+        ));
 
         $checked = 0;
         $changed = 0;
 
-        Tenant::query()->where('is_active', true)->orderBy('id')->each(function (Tenant $tenant) use (&$checked, &$changed, $reconciler, $expiry, $context, $cutoff, $limit, $pixOnly) {
+        Tenant::query()->where('is_active', true)->orderBy('id')->each(function (Tenant $tenant) use (&$checked, &$changed, $reconciler, $expiry, $context, $cutoff, $limit, $pixOnly, $onlinePix) {
             if ($limit - $checked <= 0) {
                 return false;
             }
 
-            $context->runFor($tenant, function () use ($tenant, &$checked, &$changed, $reconciler, $expiry, $cutoff, $limit, $pixOnly) {
+            $context->runFor($tenant, function () use ($tenant, &$checked, &$changed, $reconciler, $expiry, $cutoff, $limit, $pixOnly, $onlinePix) {
                 // 1) Pix vencidos: com prazo gravado em `meta` (JSON) ou, sem ele, Pix cobrado por
                 //    gateway (vence `janela` depois de criado). Filtra no PHP, sobre os poucos
                 //    pagamentos em aberto que são candidatos.
@@ -60,7 +64,7 @@ class ReconcilePayments extends Command
                     ->whereIn('status', PaymentReconciler::openStatuses())
                     ->where(fn ($q) => $q
                         ->whereNotNull('meta->pix_expires_at')
-                        ->orWhereHas('order', fn ($o) => $o->where('payment_method', PaymentMethod::MP_PIX->value)))
+                        ->orWhereHas('order', fn ($o) => $o->whereIn('payment_method', $onlinePix)))
                     ->orderBy('created_at')
                     ->get()
                     ->filter(fn (Payment $p) => $expiry->isDue($p))

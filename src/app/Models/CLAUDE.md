@@ -82,6 +82,8 @@ Dois status, mais o do gateway:
 
 `orders.fulfillment_type` é `pickup` ou `delivery`. A cotação fica em `orders.meta.fulfillment`. Totais (`subtotal_cents`, `discount_cents`, `delivery_fee_cents`, `total_cents`) são gravados pelo serviço.
 
+`orders.customer_name`, `orders.customer_phone` e `orders.customer_document` são o snapshot de quem paga. `customer_document` tem 11 dígitos ou null. Pedido antigo fica null.
+
 `orders.scheduled_on` é `date` nullable: o dia de calendário da loja. Não se lê com `->timezone()`; `toDateString()` devolve o mesmo `Y-m-d` gravado.
 
 `orders.meta.scheduling` é o snapshot da opção, irmão de `meta.fulfillment` e `meta.payment`, com `date` (`Y-m-d`) e `option` (`kind`, `start`, `end`, `label`). O rótulo é o do servidor (`10:00` ou `14:00–16:00`, travessão); o texto do cliente não entra. Apagar a opção na loja não muda o snapshot.

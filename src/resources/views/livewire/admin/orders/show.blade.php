@@ -96,6 +96,10 @@
                             <div>
                                 <div class="fw-semibold">{{ $order->customer_name }}</div>
                                 <div class="text-body-secondary small">{{ $order->customer_phone ?: '—' }}</div>
+                                @php($customerDocument = \App\Support\CpfCnpj::format($order->customer_document))
+                                @if($customerDocument !== '')
+                                    <div id="customerDocument" class="text-body-secondary small">{{ $customerDocument }}</div>
+                                @endif
                             </div>
                         </div>
 

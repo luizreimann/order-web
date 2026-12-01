@@ -4,7 +4,7 @@ Um provedor online atrás de `PaymentGatewayInterface`. Quem cobra e quem aplica
 
 ## Resolução
 
-`PaymentGatewayManager` é singleton. A chave é o provedor (`PaymentMethod::provider()`), não o método. Hoje só `mercadopago` está registrado. `manual` não tem gateway; `forMethod()` lança `UnsupportedPaymentMethodException`.
+`PaymentGatewayManager` é singleton. A chave é o provedor (`PaymentMethod::provider()`), não o método. `mercadopago` e `pagarme` estão registrados no construtor. `manual` não tem gateway; `forMethod()` lança `UnsupportedPaymentMethodException`.
 
 Provedor de um método, para um tenant:
 
@@ -31,6 +31,36 @@ Cancelar: `POST /v1/orders/{id}/cancel`, sem corpo, `X-Idempotency-Key` estável
 
 Webhook de Orders: `type` `order` ou `orders`, `data.id` consultável. Outro tópico ou id antigo é ignorado (HTTP 200). A assinatura usa o `data.id` da query (`data_id`); se o corpo divergir, rejeita. Manifesto `id:{data.id};request-id:{x-request-id};ts:{ts};`, HMAC-SHA256. Id alfanumérico é aceito minúsculo e literal. Sem `webhook_secret`, falha fechado fora de `local`/`testing`.
 
+## Pagar.me
+
+`PagarmeGateway` fala com a Orders API v5 (`https://api.pagar.me/core/v5`). O mesmo host vale para `sk_test_` e `sk_`. Basic: a secret key é o usuário e a senha é vazia. `Http::timeout(30)`, TLS ligado. O corpo do `POST /orders` é montado no gateway, não aceito do navegador. `code` é o UUID do pedido. Os itens saem das linhas, `amount` em centavos (`unit_price_cents`); a soma é `orders.total_cents`, e taxa ou desconto ajustam o último item. O pagamento manda esse mesmo total. Pix: `payment_method` `pix` e `expires_in` de `PixExpiration::seconds()`. Cartão: parcela 1 e só `card_token`. Número, validade ou CVV não geram HTTP. Não envia `notification_url`.
+
+A resposta do Pix preenche `point_of_interaction.transaction_data.qr_code` com o EMV e `qr_code_base64` com `PixQr`. Não baixa `qr_code_url`.
+
+Tradução: `Pagarme/OrderStatusMapper`. Pago (`approved`) só se a order e a charge dizem `paid`. Contradição (um lado `paid` e o outro `failed` ou `canceled`) fica `in_process` com `note = conflict`. `failed` é recusa, não erro de transporte. Status fora da tabela fica `in_process` com `note = unknown` e não paga sozinho.
+
+`testConnection` é `GET /orders?page=1&size=1`. Não cria order. Exceção não vai para log.
+
+O id guardado em `payments.gateway_payment_id` é o da order (`or_` + alfanumérico). `isLookupableId()` recusa o resto: não há consulta nem cancelamento. O id da charge (`ch_…`) fica em `meta` (`transaction_id` e `gateway_details.charge_id`).
+
+`getPayment` é `GET /orders/{id}` com a secret key da loja. 404 dessa order é `paymentIsMissing()`. Rede, 5xx e outro status não são ausência.
+
+O aviso autentica Basic com usuário `quitanda` e a senha cifrada em `webhook_password`; o id consultado é `or_` + alfanumérico e o cancelamento apaga a charge `ch_…` guardada em `meta`, com a chave `pix-expiry:{paymentId}`.
+
+`validateWebhook` lê `Authorization` Basic. Usuário `quitanda` (constante, fora do JSON) e senha igual à decifrada, com `hash_equals`. Sem senha, `WebhookSecurity` falha fechado fora de `local`/`testing`. `parseWebhook` devolve `WebhookEvent::payment` com o id `or_` e não lê status. Em evento de charge, o id vem de `data.order.id`. Sem id de order, ou evento fora de `order.paid`, `order.payment_failed`, `order.canceled`, `charge.paid`, `charge.pending`, `charge.payment_failed` e `charge.refunded`, é ignorado.
+
+Cancelar: `DELETE /charges/{id}` da charge em `meta` (`gateway_details.charge_id`, senão `transaction_id`), sem corpo. A `Idempotency-Key` é a recebida (`pix-expiry:{paymentId}`). 2xx é cancelada agora. Fora do 2xx, status `canceled` é já cancelada. 400 e 412 são estado que a API recusa. Rede, 5xx, 401/403 e o resto são indisponíveis: não há sucesso fingido. O status aplicado continua saindo de `getPayment`.
+
+Em `settings.payment.pagarme`:
+
+| Chave | Uso |
+|---|---|
+| `public_key` | checkout, texto claro |
+| `secret_key` | API, cifrada (`enc:` via `EncryptionHelper`) |
+| `webhook_password` | senha do Basic, cifrada (`enc:` via `EncryptionHelper`) |
+
+`isConfigured()` exige public key preenchida e secret key decifrável. Não olha permissão. `checkoutPayload()` devolve `provider` `pagarme`, `publicKey`, `flow` (`direct` no Pix, `card` no crédito), `amount` em reais só para a tela, `processPaymentUrl` e os segundos de `PixExpiration` e `PixWindow` (null no cartão). Nunca a secret key.
+
 ## Credenciais do tenant
 
 Em `settings.payment.mercadopago`:
@@ -45,7 +75,7 @@ Em `settings.payment.mercadopago`:
 
 ## Como Usar
 
-- O `mercadopago` é registrado no construtor de `PaymentGatewayManager`. Gateway novo implementa `PaymentGatewayInterface` e entra por `extend('chave', fn () => ...)` num provider, como o docblock do manager descreve. `settings` não instancia classe.
+- O `mercadopago` e o `pagarme` são registrados no construtor de `PaymentGatewayManager`. Gateway novo implementa `PaymentGatewayInterface` e entra por `extend('chave', fn () => ...)` num provider, como o docblock do manager descreve. `settings` não instancia classe.
 - Esta pasta não grava `Order` nem `Payment`. Quem persiste é `PaymentService`.
 - O corpo da order é montado aqui. Total, itens e access token não vêm do JSON do navegador.
 - HTTP segue o client já existente: `Http::timeout(30)`, TLS ligado, token da loja. Não use `verify => false`. Não logue token nem secret.
@@ -59,6 +89,8 @@ Em `settings.payment.mercadopago`:
 > - `src/app/Gateways/PaymentGatewayManager.php` — `extend`, `forMethod`, `forProvider`.
 > - `src/app/Gateways/MercadoPagoGateway.php` — Orders API, timeout, corpo e o 402 de recusa.
 > - `src/app/Gateways/MercadoPago/OrderStatusMapper.php` — approved só com os dois lados, conflito fica `in_process`.
+> - `src/app/Gateways/PagarmeGateway.php` — Orders API v5, aviso Basic e cancelamento da charge.
+> - `src/app/Gateways/Pagarme/OrderStatusMapper.php` — `paid` nos dois lados; conflito e desconhecido ficam `in_process`.
 > - `src/tests/Support/Gateways/FakeGateway.php` — o dobro que a suíte registra.
 
 ## Manutenção deste arquivo

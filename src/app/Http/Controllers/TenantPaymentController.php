@@ -19,6 +19,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Tenant;
 use App\Rules\PhoneNumber;
+use App\Rules\ValidCpf;
 use App\Services\CartService;
 use App\Services\ChargeOutcome;
 use App\Services\PaymentAttempt;
@@ -31,6 +32,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Checkout com pagamento online (qualquer gateway de {@see PaymentGatewayManager}).
@@ -41,6 +43,31 @@ use Illuminate\Support\Str;
  */
 class TenantPaymentController extends Controller
 {
+    /**
+     * Chaves de cartão aberto. Presentes no JSON, a cobrança não começa.
+     * `identification.number` fica de fora: é o documento que o Brick já envia.
+     *
+     * @var list<string>
+     */
+    private const RAW_CARD_KEYS = [
+        'number',
+        'card_number',
+        'cvv',
+        'card_cvv',
+        'security_code',
+        'exp_month',
+        'exp_year',
+        'expiration_month',
+        'expiration_year',
+        'expiration_date',
+        'expiration',
+        'expiry',
+        'expiry_month',
+        'expiry_year',
+        'validade',
+        'validity',
+    ];
+
     public function __construct(
         protected PaymentGatewayManager $gateways,
         protected PaymentService $payments,
@@ -86,6 +113,7 @@ class TenantPaymentController extends Controller
         $customerName = trim((string) ($customer['name'] ?? ''));
         $customerPhone = trim((string) ($customer['phone'] ?? ''));
         $customerEmail = trim((string) ($customer['email'] ?? ''));
+        $customerDocument = trim((string) ($customer['document'] ?? ''));
 
         if ($customerName === '' || $customerEmail === '') {
             return response()->json(['message' => 'Nome e e-mail são obrigatórios para pagamento online.'], 422);
@@ -117,6 +145,30 @@ class TenantPaymentController extends Controller
             }
         }
 
+        // A mesma rule do checkout. Vazio não chega em ValidCpf: o campo é required.
+        $document = Validator::make(
+            ['customer_document' => $customerDocument],
+            ['customer_document' => ['required', 'string', new ValidCpf]],
+            [],
+            ['customer_document' => 'CPF'],
+        );
+
+        if ($document->fails()) {
+            $message = (string) $document->errors()->first('customer_document');
+
+            return response()->json([
+                'message' => $message,
+                'errors' => ['customer_document' => $document->errors()->get('customer_document')],
+            ], 422);
+        }
+
+        // Número, validade ou CVV: 422 antes do pedido e antes do gateway. O token segue.
+        if ($this->containsRawCard($payload)) {
+            return response()->json([
+                'message' => 'Dados de cartão não são aceitos.',
+            ], 422);
+        }
+
         // Carrinho, linhas e total vêm sempre do CartService (sessão + banco); nada do payload.
         $cart = $this->cartService->items($tenant);
 
@@ -144,7 +196,7 @@ class TenantPaymentController extends Controller
                 $tenant,
                 $gateway,
                 $method,
-                ['name' => $customerName, 'email' => $customerEmail, 'phone' => $customerPhone],
+                ['name' => $customerName, 'email' => $customerEmail, 'phone' => $customerPhone, 'document' => $customerDocument],
                 $cart,
                 $checkoutKey,
                 $fulfillment,
@@ -188,6 +240,14 @@ class TenantPaymentController extends Controller
                 'error' => 'insufficient_stock',
                 'product_id' => $e->productId,
                 'available' => $e->available,
+            ], 422);
+        } catch (ValidationException $e) {
+            $messages = array_values($e->errors()['customer_document'] ?? [$e->getMessage()]);
+            $message = (string) ($messages[0] ?? 'Informe um CPF válido.');
+
+            return response()->json([
+                'message' => $message,
+                'errors' => ['customer_document' => $messages],
             ], 422);
         }
 
@@ -501,5 +561,27 @@ class TenantPaymentController extends Controller
                 'end' => is_string($end) && $end !== '' ? $end : null,
             ],
         ];
+    }
+
+    /**
+     * @param  array<mixed>  $data
+     */
+    private function containsRawCard(array $data, ?string $parent = null): bool
+    {
+        foreach ($data as $key => $value) {
+            $name = is_string($key) ? strtolower($key) : null;
+
+            if ($name !== null
+                && in_array($name, self::RAW_CARD_KEYS, true)
+                && ! ($name === 'number' && $parent === 'identification')) {
+                return true;
+            }
+
+            if (is_array($value) && $this->containsRawCard($value, $name ?? $parent)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

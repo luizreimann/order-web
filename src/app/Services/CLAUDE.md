@@ -1,6 +1,6 @@
 # Services
 
-Cobre o fechamento do pedido (`CartService`, `OrderService`, `FulfillmentService`, `FulfillmentQuote`), o pagamento online (`PaymentService`, `PaymentWebhookProcessor`, `PaymentReconciler`, `PixExpiryEnforcer`), o login do cliente (`CustomerAuthService`, `CustomerLoginCodeService`), o aviso de status e a mensagem da ficha (`WhatsAppNotifier`), a janela, o calendário e a vaga de agendamento (`SchedulingService`) e o cupom (`CouponService`). O Mercado Pago em si está em `src/app/Gateways/CLAUDE.md`. A vitrine que chama o carrinho está em `src/app/Livewire/Tenant/CLAUDE.md`. `ZaptriaClient` é o único HTTP ao Zaptria, com timeout de 15 segundos; a credencial fica em `services.zaptria` e não entra em `tenants.settings`. A fatura (`OrderInvoice`) imprime as colunas do pedido; não recalcula.
+Cobre o fechamento do pedido (`CartService`, `OrderService`, `FulfillmentService`, `FulfillmentQuote`), o pagamento online (`PaymentService`, `PaymentWebhookProcessor`, `PaymentReconciler`, `PixExpiryEnforcer`), o login do cliente (`CustomerAuthService`, `CustomerLoginCodeService`), o aviso de status e a mensagem da ficha (`WhatsAppNotifier`), a janela, o calendário e a vaga de agendamento (`SchedulingService`) e o cupom (`CouponService`). O Mercado Pago e o Pagar.me em si estão em `src/app/Gateways/CLAUDE.md`. A vitrine que chama o carrinho está em `src/app/Livewire/Tenant/CLAUDE.md`. `ZaptriaClient` é o único HTTP ao Zaptria, com timeout de 15 segundos; a credencial fica em `services.zaptria` e não entra em `tenants.settings`. A fatura (`OrderInvoice`) imprime as colunas do pedido; não recalcula.
 
 Livewire e controller chamam estes serviços. Preço, taxa, mínimo, estoque e desconto não se decidem em propriedade pública de componente: o cliente edita esse estado.
 
@@ -109,7 +109,7 @@ O lock do cupom é `lockForUpdate()` em ordem de id, dentro da transação e ant
 
 O que o cliente manda em `$fulfillment` é só `type`, `region_id` e `address`. Taxa e total gravados já incluem o cupom. Acima de zero nasce `pending` / `unpaid`. Total zero nasce `pending` / `paid` e não cria pagamento. `payment_method` é a string recebida; este serviço não valida o método. `meta.payment` guarda `$paymentMeta`.
 
-Cliente (E3.2b): telefone válido acha ou cria por `Customer::firstOrCreateByPhone`. Cliente já existente só ganha nome ou e-mail se o campo estava vazio. O checkout não reescreve cadastro. O pedido guarda o nome e o telefone informados (`customer_name`, `customer_phone`), que podem divergir do cadastro. Telefone vazio ou inválido cria um cliente novo com `phone` null e não agrupa com outro.
+Cliente (E3.2b): telefone válido acha ou cria por `Customer::firstOrCreateByPhone`. Cliente já existente só ganha nome ou e-mail se o campo estava vazio. O checkout não reescreve cadastro. O pedido guarda o nome, o telefone e o CPF informados (`customer_name`, `customer_phone`, `customer_document`), que podem divergir do cadastro. O CPF entra na chave `document` desse array. `createFromCart` grava o canônico de 11 dígitos (`CpfCnpj::canonical`). CNPJ, `111.111.111-11`, outro texto e vazio lançam `ValidationException` no campo `customer_document` e a transação não cria pedido. `settings.store` não preenche a coluna. Pedido que já existia fica null. Telefone vazio ou inválido cria um cliente novo com `phone` null e não agrupa com outro.
 
 Estoque em `reserveStock`, dentro da transação:
 
@@ -174,9 +174,7 @@ Rota com tenant (`POST /webhooks/{gateway}/{tenantId}`) autentica o secret desse
 
 ## Pix: dois prazos
 
-`PixExpiration` (`services.mercadopago.pix_expiration`, padrão `PT30M`, faixa 30 min–30 dias) é o `expiration_time` enviado ao Mercado Pago. Abaixo ou acima cai em `PT30M`.
-
-`PixWindow` (`services.mercadopago.pix_window`, padrão e teto 300 s, piso 60 s) é o prazo nosso. Mais `GRACE_SECONDS` (10) antes de cancelar. Sem `pix_expires_at`, um Pix online vence `janela + tolerância` depois de `payments.created_at`. Cartão nunca vence por esta regra.
+`PixExpiration` (`services.mercadopago.pix_expiration`, padrão `PT30M`, faixa 30 min–30 dias) e `PixWindow` (`services.mercadopago.pix_window`, padrão e teto 300 s, piso 60 s) são lidos pelo Mercado Pago e pelo Pagar.me. As chaves `services.mercadopago.*` não são renomeadas. Abaixo ou acima, `PixExpiration` cai em `PT30M`. `PixWindow` é o prazo nosso. Mais `GRACE_SECONDS` (10) antes de cancelar. Sem `pix_expires_at`, um Pix online vence `janela + tolerância` depois de `payments.created_at`. Cartão nunca vence por esta regra.
 
 `PixExpiryEnforcer`, chamado pelo reconciler quando o Pix aberto está vencido: consulta, aplica, e se ainda `pending` cancela no gateway (`CancelsPayments`) e reconsulta. O pedido local só muda quando o gateway mostra o estado. Cancelamento com rede/5xx não mexe no pedido. Pago não é cancelado. Order 404 `order_not_found` vira `cancelled` local. `in_process` sem QR nenhum é cancelado localmente (`pix_expired_without_qr`); se já houve QR, espera o gateway. Aprovação tardia cai no incidente de pago sobre cancelado.
 

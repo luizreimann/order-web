@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Enums\PaymentMethod;
 use App\Enums\Role;
 use App\Models\Category;
 use App\Models\Product;
@@ -344,12 +345,19 @@ class ShowcaseAndSettingsValidationMarkupTest extends TestCase
         $this->assertSame(1, $this->countNodes($tab, "//button[@*[name()='wire:click']='clearAccessToken']"));
         $this->assertSame(1, $this->countNodes($tab, "//button[@*[name()='wire:click']='clearWebhookSecret']"));
         $this->assertSame(1, $this->countNodes($tab, "//button[@*[name()='x-on:click']='\$wire.testMercadoPagoConnection(mpAccessToken)']"));
+        $this->assertSame(1, $this->countNodes($tab, "//button[@*[name()='x-on:click']='\$wire.testPagarmeConnection(pagarmeSecretKey)']"));
         $this->assertStringContainsString('$wire.saveIntegrations(mpAccessToken, mpWebhookSecret)', html_entity_decode($tab));
+        $this->assertStringContainsString('$wire.savePagarmeIntegrations(pagarmeSecretKey, pagarmeWebhookPassword)', html_entity_decode($tab));
     }
 
     private function assertSecretInputsAreAlpineOnly(string $html): void
     {
-        foreach (['mp_access_token' => 'mpAccessToken', 'mp_webhook_secret' => 'mpWebhookSecret'] as $id => $model) {
+        foreach ([
+            'mp_access_token' => 'mpAccessToken',
+            'mp_webhook_secret' => 'mpWebhookSecret',
+            'pagarme_secret_key' => 'pagarmeSecretKey',
+            'pagarme_webhook_password' => 'pagarmeWebhookPassword',
+        ] as $id => $model) {
             $input = $this->first($html, "//input[@id='{$id}']");
             $this->assertSame('password', $input->getAttribute('type'), "{$id} deixou de ser password");
             $this->assertSame($model, $input->getAttribute('x-model'), "{$id} perdeu o x-model");
@@ -363,17 +371,53 @@ class ShowcaseAndSettingsValidationMarkupTest extends TestCase
 
     public function test_payment_methods_keep_the_sortable_containers_and_row_ids(): void
     {
+        $settings = $this->tenant->settings;
+        data_set($settings, 'payment.pagarme', [
+            'public_key' => 'pk_test_markup',
+            'secret_key' => EncryptionHelper::encryptIfNeeded('sk_test_markup_secret'),
+        ]);
+        $this->tenant->settings = $settings;
+        $this->tenant->save();
+
         $html = (string) $this->get('/tenant-a/admin/pagamentos')->assertOk()->getContent();
 
-        $this->assertSame(2, $this->countNodes($html, '//tbody[@data-sortable]'));
-        $this->assertGreaterThan(0, $this->countNodes($html, "//tbody[@data-sortable]/tr[@data-method-id][@*[name()='wire:key']]"));
+        $this->assertSame(1, $this->countNodes($html, '//tbody[@data-sortable]'));
+        $this->assertSame(count(PaymentMethod::cases()), $this->countNodes($html, '//tbody[@data-sortable]/tr'));
+        $this->assertSame(
+            count(PaymentMethod::cases()),
+            $this->countNodes($html, "//tbody[@data-sortable]/tr[@data-method-id][@*[name()='wire:key']]"),
+        );
         $this->assertSame(
             $this->countNodes($html, '//tbody[@data-sortable]/tr'),
             $this->countNodes($html, '//tbody[@data-sortable]/tr//*[contains(@class,"sortable-handle")]'),
         );
         $this->assertStringContainsString('@this', file_get_contents(resource_path('views/livewire/admin/tenant/payment-settings.blade.php')));
         $this->assertStringContainsString('reorderMethod(methodId, oldIndex, newIndex)', $html);
+        $this->assertStringNotContainsString('Métodos Manuais', $html);
+        $this->assertStringNotContainsString('Mercado Pago não integrado', $html);
+        $this->assertStringNotContainsString('Prévia da encomenda', $html);
+        $this->assertSame(1, $this->countNodes($html, "//h2[normalize-space()='Prévia']"));
+        foreach (['Manual', 'Mercado Pago', 'Pagar.me'] as $badge) {
+            $this->assertGreaterThan(0, $this->countNodes($html, "//span[contains(@class,'badge')][normalize-space()='{$badge}']"), $badge);
+        }
+        $this->assertSame([
+            'Dinheiro (na entrega)',
+            'Cartão (na entrega)',
+            'PIX (Chave)',
+        ], $this->previewLabels($html));
         // o preview é só leitura: nenhum campo de segredo na aba de métodos
         $this->assertSame(0, $this->countNodes($html, "//input[@type='password']"));
+    }
+
+    /** @return list<string> */
+    private function previewLabels(string $html): array
+    {
+        $labels = [];
+
+        for ($i = 0; $this->countNodes($html, "//label[@for='preview_method_{$i}']") === 1; $i++) {
+            $labels[] = trim($this->first($html, "//label[@for='preview_method_{$i}']")->textContent);
+        }
+
+        return $labels;
     }
 }

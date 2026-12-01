@@ -89,13 +89,17 @@
                     <div class="vstack gap-3">
                         <x-section-title>Recebimento</x-section-title>
 
-                        @if($customerName || $customerPhone)
+                        @php($customerDocument = \App\Support\CpfCnpj::format($order->customer_document))
+                        @if($customerName || $customerPhone || $customerDocument !== '')
                             <div>
                                 @if($customerName)
                                     <div class="fw-semibold">{{ $customerName }}</div>
                                 @endif
                                 @if($customerPhone)
                                     <div class="text-body-secondary">{{ $customerPhone }}</div>
+                                @endif
+                                @if($customerDocument !== '')
+                                    <div id="customerDocument" class="text-body-secondary">{{ $customerDocument }}</div>
                                 @endif
                             </div>
                         @endif

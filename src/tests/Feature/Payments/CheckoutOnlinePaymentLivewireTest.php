@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Tenant;
 use App\Services\CartService;
+use App\Support\EncryptionHelper;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
@@ -64,6 +65,7 @@ class CheckoutOnlinePaymentLivewireTest extends TestCase
             ->set('customer_name', 'Maria')
             ->set('customer_phone', '(11) 99999-9999')
             ->set('customer_email', $email)
+            ->set('customer_document', '39053344705')
             ->set('payment_method', $method);
     }
 
@@ -107,7 +109,12 @@ class CheckoutOnlinePaymentLivewireTest extends TestCase
             ->call('payOnline')
             ->assertHasNoErrors()
             ->assertDispatched('checkout-mp-pay', fn (string $event, array $params) => $params['method'] === 'mp_pix'
-                && $params['customer'] === ['name' => 'Maria', 'phone' => '(11) 99999-9999', 'email' => 'maria@example.com']);
+                && $params['customer'] === [
+                    'name' => 'Maria',
+                    'email' => 'maria@example.com',
+                    'phone' => '(11) 99999-9999',
+                    'document' => '39053344705',
+                ]);
 
         // O pedido nasce no `process_payment` (PaymentService::begin), não aqui.
         $this->assertSame(0, Order::withoutTenantScope()->count());
@@ -122,6 +129,7 @@ class CheckoutOnlinePaymentLivewireTest extends TestCase
         $component->call('payOnline')->assertHasErrors(['payment_method'])->assertNotDispatched('checkout-mp-pay');
 
         $component->set('customer_name', 'Maria')->set('customer_phone', '')->set('customer_email', 'maria@example.com')
+            ->set('customer_document', '39053344705')
             ->call('placeOrderManual');
 
         $order = Order::withoutTenantScope()->sole();
@@ -235,7 +243,15 @@ class CheckoutOnlinePaymentLivewireTest extends TestCase
             'qr_code' => 'COPIA-E-COLA-777', 'qr_code_base64' => 'iVBORw0KGgo=', 'ticket_url' => 'https://www.mercadopago.com.br/t/1', 'extra' => 'nao-vai',
         ]]]]]);
 
-        $this->postJson('/mp-loja/process_payment', $this->processPaymentBody(['formData' => []]))->assertOk();
+        $this->postJson('/mp-loja/process_payment', $this->processPaymentBody([
+            'formData' => [],
+            'customer' => [
+                'name' => 'Maria',
+                'email' => 'maria@example.com',
+                'phone' => '11999990000',
+                'document' => '39053344705',
+            ],
+        ]))->assertOk();
 
         return Order::withoutTenantScope()->sole();
     }
@@ -382,5 +398,200 @@ class CheckoutOnlinePaymentLivewireTest extends TestCase
         session()->put('checkout.retry_cart.'.$this->tenant->id, [['product_id' => $this->product->id, 'qty' => 9]]);
 
         $this->checkout()->call('retryAfterCancellation')->assertNoRedirect();
+    }
+
+    // ------------------------------------------------------------------ os dois gateways, uma página
+
+    /**
+     * @param  list<array<string, mixed>>  $methods
+     */
+    private function useMethods(array $methods, bool $pagarme = false, bool $mercadoPago = true): void
+    {
+        $settings = $this->tenant->settings ?? [];
+        $settings['payment']['methods'] = $methods;
+
+        if ($pagarme) {
+            $settings['payment']['pagarme'] = [
+                'public_key' => 'pk_test_checkout',
+                'secret_key' => EncryptionHelper::encryptIfNeeded('sk_test_checkout_secret'),
+            ];
+        } else {
+            unset($settings['payment']['pagarme']);
+        }
+
+        if (! $mercadoPago) {
+            unset($settings['payment']['mercadopago']);
+        }
+
+        $this->tenant->update(['settings' => $settings]);
+        $this->tenant = $this->tenant->fresh();
+    }
+
+    /** @return list<string> */
+    private function choiceIds(string $html): array
+    {
+        preg_match_all('/name="payment_method_choice".*?value="([^"]+)"/s', $html, $found);
+
+        return $found[1];
+    }
+
+    public function test_both_gateways_plus_one_manual_show_five_choices_in_list_order_on_the_same_page(): void
+    {
+        Http::fake();
+
+        $ids = ['pagarme_credit_card', 'mp_debit_card', 'cash_on_delivery', 'pagarme_pix', 'mp_pix'];
+        $this->useMethods([
+            ['id' => 'pagarme_credit_card', 'provider' => 'pagarme', 'label' => 'Cartão de crédito (Pagar.me)', 'enabled' => true],
+            ['id' => 'mp_debit_card', 'provider' => 'mercadopago', 'label' => 'Cartão de débito (Mercado Pago)', 'enabled' => true],
+            ['id' => 'cash_on_delivery', 'provider' => 'manual', 'label' => 'Dinheiro (na entrega)', 'enabled' => true],
+            ['id' => 'pagarme_pix', 'provider' => 'pagarme', 'label' => 'PIX (Pagar.me)', 'enabled' => true],
+            ['id' => 'mp_pix', 'provider' => 'mercadopago', 'label' => 'PIX (Mercado Pago)', 'enabled' => true],
+        ], pagarme: true);
+
+        $html = $this->checkout()->html();
+
+        $this->assertSame($ids, $this->choiceIds($html));
+        $this->assertStringContainsString('Cartão de débito (Mercado Pago)', $html);
+        $this->assertStringContainsString('data-cpf-mask', $html);
+        $this->assertStringContainsString('wire:model.defer="customer_document"', $html);
+        $this->assertStringNotContainsString('https://api.pagar.me', $html);
+        $this->assertStringNotContainsString('sk_test_checkout_secret', $html);
+    }
+
+    public function test_turning_one_gateway_off_does_not_hide_the_other_and_a_missing_credential_hides_only_that_form(): void
+    {
+        Http::fake();
+
+        $both = [
+            ['id' => 'mp_pix', 'provider' => 'mercadopago', 'label' => 'PIX (Mercado Pago)', 'enabled' => true],
+            ['id' => 'mp_credit_card', 'provider' => 'mercadopago', 'label' => 'Cartão de crédito (Mercado Pago)', 'enabled' => true],
+            ['id' => 'mp_debit_card', 'provider' => 'mercadopago', 'label' => 'Cartão de débito (Mercado Pago)', 'enabled' => true],
+            ['id' => 'pagarme_pix', 'provider' => 'pagarme', 'label' => 'PIX (Pagar.me)', 'enabled' => true],
+            ['id' => 'pagarme_credit_card', 'provider' => 'pagarme', 'label' => 'Cartão de crédito (Pagar.me)', 'enabled' => true],
+            ['id' => 'cash_on_delivery', 'provider' => 'manual', 'label' => 'Dinheiro (na entrega)', 'enabled' => true],
+        ];
+
+        $this->useMethods($both, pagarme: true);
+        $this->assertSame(
+            ['mp_pix', 'mp_credit_card', 'mp_debit_card', 'pagarme_pix', 'pagarme_credit_card', 'cash_on_delivery'],
+            $this->choiceIds($this->checkout()->html()),
+        );
+
+        $withoutPagarme = $both;
+        $withoutPagarme[3]['enabled'] = false;
+        $withoutPagarme[4]['enabled'] = false;
+        $this->useMethods($withoutPagarme, pagarme: true);
+        $this->assertSame(
+            ['mp_pix', 'mp_credit_card', 'mp_debit_card', 'cash_on_delivery'],
+            $this->choiceIds($this->checkout()->html()),
+        );
+
+        $withoutMercadoPago = $both;
+        $withoutMercadoPago[0]['enabled'] = false;
+        $withoutMercadoPago[1]['enabled'] = false;
+        $withoutMercadoPago[2]['enabled'] = false;
+        $this->useMethods($withoutMercadoPago, pagarme: true);
+        $this->assertSame(
+            ['pagarme_pix', 'pagarme_credit_card', 'cash_on_delivery'],
+            $this->choiceIds($this->checkout()->html()),
+        );
+
+        $this->useMethods($both, pagarme: false);
+        $this->assertSame(
+            ['mp_pix', 'mp_credit_card', 'mp_debit_card', 'cash_on_delivery'],
+            $this->choiceIds($this->checkout()->html()),
+        );
+
+        $this->useMethods($both, pagarme: true, mercadoPago: false);
+        $this->assertSame(
+            ['pagarme_pix', 'pagarme_credit_card', 'cash_on_delivery'],
+            $this->choiceIds($this->checkout()->html()),
+        );
+    }
+
+    public function test_a_store_without_pagarme_keeps_manual_methods_and_mercado_pago_including_debit(): void
+    {
+        Http::fake();
+
+        $html = $this->checkout()->html();
+
+        $this->assertSame(
+            ['mp_pix', 'mp_credit_card', 'mp_debit_card', 'cash_on_delivery'],
+            $this->choiceIds($html),
+        );
+        $this->assertStringNotContainsString('PIX (Pagar.me)', $html);
+        $this->assertStringNotContainsString('tokenizecard.js', $html);
+    }
+
+    public function test_pagarme_card_and_pix_payloads_keep_the_historical_checkout_events(): void
+    {
+        Http::fake();
+
+        $this->useMethods([
+            ['id' => 'cash_on_delivery', 'provider' => 'manual', 'label' => 'Dinheiro (na entrega)', 'enabled' => true],
+            ['id' => 'pagarme_pix', 'provider' => 'pagarme', 'label' => 'PIX (Pagar.me)', 'enabled' => true],
+            ['id' => 'pagarme_credit_card', 'provider' => 'pagarme', 'label' => 'Cartão de crédito (Pagar.me)', 'enabled' => true],
+            ['id' => 'mp_debit_card', 'provider' => 'mercadopago', 'label' => 'Cartão de débito (Mercado Pago)', 'enabled' => true],
+        ], pagarme: true);
+
+        $this->checkout()->set('payment_method', 'pagarme_credit_card')
+            ->assertDispatched('checkout-mp-init', fn (string $event, array $params) => $params[0]['provider'] === 'pagarme'
+                && $params[0]['flow'] === 'card'
+                && ! array_key_exists('secret_key', $params[0]));
+
+        $this->checkout()->set('payment_method', 'pagarme_pix')
+            ->assertDispatched('checkout-mp-init', fn (string $event, array $params) => $params[0]['provider'] === 'pagarme'
+                && $params[0]['flow'] === 'direct');
+
+        $this->filled('pagarme_pix')
+            ->call('payOnline')
+            ->assertDispatched('checkout-mp-pay', fn (string $event, array $params) => $params['method'] === 'pagarme_pix')
+            ->assertNotDispatched('checkout-pagarme-pay');
+
+        $this->checkout()->set('payment_method', 'pagarme_credit_card')
+            ->set('payment_method', 'cash_on_delivery')
+            ->assertDispatched('checkout-mp-reset');
+
+        $this->filled('mp_debit_card')
+            ->assertDispatched('checkout-mp-init', fn (string $event, array $params) => $params[0]['provider'] === 'mercadopago'
+                && $params[0]['flow'] === 'card'
+                && $params[0]['excludedTypes'] === ['credit_card', 'prepaid_card']);
+
+        Http::assertNothingSent();
+    }
+
+    public function test_mercado_pago_script_does_not_load_for_pagarme_card_and_tokenizecard_does_not_load_for_mercado_pago(): void
+    {
+        Http::fake();
+
+        $this->useMethods([
+            ['id' => 'pagarme_credit_card', 'provider' => 'pagarme', 'label' => 'Cartão de crédito (Pagar.me)', 'enabled' => true],
+            ['id' => 'mp_debit_card', 'provider' => 'mercadopago', 'label' => 'Cartão de débito (Mercado Pago)', 'enabled' => true],
+        ], pagarme: true);
+
+        // Cada GET é o mesmo processo: o Livewire só esquece o asset do pedido anterior no flush.
+        app('livewire')->flushState();
+        $pagarme = $this->get('/mp-loja/checkout')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<script\b[^>]*\bsrc="https:\/\/checkout\.pagar\.me\/v1\/tokenizecard\.js"/', $pagarme);
+        $this->assertDoesNotMatchRegularExpression('/<script\b[^>]*\bsrc="https:\/\/sdk\.mercadopago\.com\/js\/v2"/', $pagarme);
+        $this->assertStringNotContainsString('security.js', $pagarme);
+        $this->assertStringNotContainsString('sk_test_checkout_secret', $pagarme);
+        $this->assertStringContainsString('data-pagarmecheckout-form', $pagarme);
+        $this->assertStringNotContainsString('id="paymentBrick_container"', $pagarme);
+
+        $this->useMethods([
+            ['id' => 'mp_credit_card', 'provider' => 'mercadopago', 'label' => 'Cartão de crédito (Mercado Pago)', 'enabled' => true],
+            ['id' => 'pagarme_credit_card', 'provider' => 'pagarme', 'label' => 'Cartão de crédito (Pagar.me)', 'enabled' => true],
+        ], pagarme: true);
+
+        app('livewire')->flushState();
+        $mercadoPago = $this->get('/mp-loja/checkout')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<script\b[^>]*\bsrc="https:\/\/sdk\.mercadopago\.com\/js\/v2"/', $mercadoPago);
+        $this->assertStringContainsString('<script src="https://www.mercadopago.com/v2/security.js" view="checkout"></script>', $mercadoPago);
+        $this->assertStringNotContainsString('tokenizecard.js', $mercadoPago);
+        $this->assertStringContainsString('id="paymentBrick_container"', $mercadoPago);
+        $this->assertStringNotContainsString('data-pagarmecheckout-form', $mercadoPago);
+
+        Http::assertNothingSent();
     }
 }

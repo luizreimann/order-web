@@ -10,7 +10,7 @@ Três bancos, três papéis:
 
 `DatabaseSeeder` chama `TenantSeeder`, `TenantAdminSeeder`, `ShowcaseSeeder`, `CarolDocesDemoSeeder`. Não chama `E2eSeeder`.
 
-`E2eSeeder` apaga e recria os tenants do Playwright. Recusa banco cujo nome não termina em `_e2e`. Slugs, UUIDs, números e datas são fixos. Mercado Pago fica desligado. Não está no `DatabaseSeeder` para não rodar em `wl`.
+`E2eSeeder` apaga e recria os tenants do Playwright. Recusa banco cujo nome não termina em `_e2e`. Slugs, UUIDs, números e datas são fixos. A loja A traz credencial de teste do Mercado Pago e do Pagar.me no bloco `payment`, com as formas dos dois ligadas (inclusive o débito). A loja B segue só com métodos manuais. Não está no `DatabaseSeeder` para não rodar em `wl`.
 
 ## Como Usar
 

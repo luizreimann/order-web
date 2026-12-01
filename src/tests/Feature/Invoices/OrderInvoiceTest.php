@@ -28,6 +28,7 @@ use Tests\TestCase;
 
 /**
  * A fatura lê as colunas gravadas. O download autoriza e devolve esse PDF.
+ * O CPF de quem paga não entra.
  */
 class OrderInvoiceTest extends TestCase
 {
@@ -59,6 +60,7 @@ class OrderInvoiceTest extends TestCase
             'delivery_fee_cents' => 2200,
             'total_cents' => 28100,
             'notes' => 'Sem açúcar',
+            'customer_document' => '52998224725',
             'meta' => [
                 'fulfillment' => ['region_name' => 'Bairro Alto'],
                 'scheduling' => ['option' => ['label' => $label]],
@@ -76,6 +78,8 @@ class OrderInvoiceTest extends TestCase
         $this->assertStringContainsString('Fatura', $text);
         $this->assertStringContainsString('Padaria São José', $text);
         $this->assertStringContainsString('CPF 390.533.447-05', $text);
+        $this->assertStringNotContainsString('529.982.247-25', $text);
+        $this->assertStringNotContainsString('52998224725', $text);
         $this->assertStringContainsString('Rua da Loja, 50', $text);
         $this->assertStringContainsString('Loja 1', $text);
         $this->assertStringContainsString('Batel', $text);
@@ -221,6 +225,7 @@ class OrderInvoiceTest extends TestCase
             'customer_id' => $customer->id,
             'customer_name' => 'Ana do Pedido',
             'customer_phone' => '11988887777',
+            'customer_document' => '39053344705',
         ]);
         $this->item($order, 'Bolo', 25900);
 
@@ -258,6 +263,7 @@ class OrderInvoiceTest extends TestCase
         $next = $this->textOf($this->bytes($order));
         $this->assertStringContainsString('CNPJ 27.776.980/0001-75', $next);
         $this->assertStringNotContainsString('390.533.447-05', $next);
+        $this->assertStringNotContainsString('39053344705', $next);
         $this->assertStringContainsString('Ana do Pedido', $next);
 
         $settings['store']['document'] = '11111111111';
@@ -267,6 +273,8 @@ class OrderInvoiceTest extends TestCase
         $this->assertStringNotContainsString('CPF', $without);
         $this->assertStringNotContainsString('CNPJ', $without);
         $this->assertStringNotContainsString('27.776.980/0001-75', $without);
+        $this->assertStringNotContainsString('390.533.447-05', $without);
+        $this->assertStringNotContainsString('39053344705', $without);
     }
 
     public function test_a_long_item_list_repeats_the_product_header_on_the_next_page(): void

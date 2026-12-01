@@ -27,6 +27,10 @@
             // qualquer outro (PIX) = o servidor cria o pagamento e a tela mostra o QR direto.
             $isCard = $isMp && ($gatewayPayload['flow'] ?? null) === 'card';
             $awaiting = $this->awaitingPayment;
+            $selectedCheckoutMethod = \App\Enums\PaymentMethod::tryFrom((string) ($payment_method ?? ''));
+            // O script de cada gateway entra só no método escolhido. O nome do evento continua o histórico.
+            $loadMercadoPagoScripts = $selectedCheckoutMethod?->isMercadoPago() === true;
+            $loadPagarmeCardScript = $selectedCheckoutMethod === \App\Enums\PaymentMethod::PAGARME_CREDIT_CARD;
         @endphp
 
         {{-- Aviso compacto do Pix: aparece quando o cliente FECHA o modal (o contador e a consulta do
@@ -97,6 +101,13 @@
                                               placeholder="seuemail@exemplo.com"
                                               autocomplete="email" inputmode="email"
                                               wire:model.blur="customer_email" />
+                            </div>
+
+                            <div class="col-12">
+                                {{-- Obrigatório em todo pedido. A máscara só formata; o servidor valida. --}}
+                                <x-form-field name="customer_document" id="customerDocumentInput" label="CPF"
+                                              :required="true" placeholder="000.000.000-00"
+                                              wire:model.defer="customer_document" data-cpf-mask />
                             </div>
                         </div>
 
@@ -216,11 +227,16 @@
 
                             <div class="d-flex flex-column gap-2">
                                 @foreach($payment_methods as $m)
+                                    @php
+                                        $methodProvider = ($m['provider'] ?? null) ?: (\App\Enums\PaymentMethod::tryFrom((string) ($m['id'] ?? ''))?->provider());
+                                    @endphp
                                     <label class="border rounded p-2 d-flex align-items-center justify-content-between">
                                         <div>
                                             <div class="fw-semibold">{{ ($m['label'] ?? '') ?: (\App\Enums\PaymentMethod::tryFrom((string) ($m['id'] ?? ''))?->label() ?? '') }}</div>
-                                            @if(!empty($m['provider']) && $m['provider'] === 'mercadopago')
+                                            @if($methodProvider === 'mercadopago')
                                                 <div class="text-muted small">Mercado Pago</div>
+                                            @elseif($methodProvider === 'pagarme')
+                                                <div class="text-muted small">Pagar.me</div>
                                             @endif
                                         </div>
 
@@ -236,10 +252,9 @@
                             <div class="alert alert-info mt-3 pre-wrap">{{ $this->paymentInstructions }}</div>
                         @endif
 
-                        {{-- Formulário do cartão (Card Payment Brick), consequência da escolha acima: só o
-                             tipo escolhido, sem lista de meios e sem pedir o e-mail de novo. O container
-                             é sempre renderizado (o Livewire só alterna a classe) e fica sob wire:ignore. --}}
-                        @if($gatewayPublicKey)
+                        {{-- Card Payment Brick: só o ramo Mercado Pago. O container fica na página (o Livewire
+                             só alterna a classe) e sob wire:ignore, para não perder o que foi digitado. --}}
+                        @if($loadMercadoPagoScripts && $gatewayPublicKey)
                             <div class="{{ $isCard ? 'mt-3' : 'd-none' }}">
                                 <div wire:ignore>
                                     <div id="cardBrickHint" class="alert alert-info mb-0 d-none">
@@ -250,6 +265,38 @@
                                     </div>
                                     <div id="paymentBrick_container"></div>
                                 </div>
+                            </div>
+                        @endif
+
+                        {{-- Cartão do Pagar.me, na mesma página. Não é propriedade do Livewire: o número
+                             não volta no snapshot. O script troca o cartão por um token antes do POST. --}}
+                        @if($loadPagarmeCardScript)
+                            <div class="mt-3">
+                                <form id="pagarmeCardForm" data-pagarmecheckout-form onsubmit="return false" wire:ignore>
+                                    <div class="row g-2">
+                                        <div class="col-12">
+                                            <label class="form-label" for="pagarmeHolder">Nome impresso no cartão</label>
+                                            <input id="pagarmeHolder" class="form-control" type="text" autocomplete="cc-name" data-pagarmecheckout-element="holder_name">
+                                        </div>
+                                        <div class="col-12">
+                                            <label class="form-label" for="pagarmeNumber">Número do cartão</label>
+                                            <input id="pagarmeNumber" class="form-control" type="text" inputmode="numeric" autocomplete="cc-number" data-pagarmecheckout-element="number">
+                                            <span class="d-none" data-pagarmecheckout-element="brand"></span>
+                                        </div>
+                                        <div class="col-4">
+                                            <label class="form-label" for="pagarmeExpMonth">Mês</label>
+                                            <input id="pagarmeExpMonth" class="form-control" type="text" inputmode="numeric" autocomplete="cc-exp-month" placeholder="MM" data-pagarmecheckout-element="exp_month">
+                                        </div>
+                                        <div class="col-4">
+                                            <label class="form-label" for="pagarmeExpYear">Ano</label>
+                                            <input id="pagarmeExpYear" class="form-control" type="text" inputmode="numeric" autocomplete="cc-exp-year" placeholder="AA" data-pagarmecheckout-element="exp_year">
+                                        </div>
+                                        <div class="col-4">
+                                            <label class="form-label" for="pagarmeCvv">CVV</label>
+                                            <input id="pagarmeCvv" class="form-control" type="text" inputmode="numeric" autocomplete="cc-csc" data-pagarmecheckout-element="cvv">
+                                        </div>
+                                    </div>
+                                </form>
                             </div>
                         @endif
 
@@ -407,12 +454,23 @@
         </div>
     @endif
 
-@if ($gatewayPublicKey || $awaiting)
-@push('scripts')
+@if ($loadMercadoPagoScripts)
+@assets
 <script src="https://sdk.mercadopago.com/js/v2"></script>
 {{-- Device ID (antifraude do MP): `security.js` expõe `window.MP_DEVICE_SESSION_ID`, que `pay()`
-     envia ao servidor. SÓ nesta página de checkout. --}}
+     envia ao servidor. SÓ nesta página de checkout, e só quando o método escolhido é o dele. --}}
 <script src="https://www.mercadopago.com/v2/security.js" view="checkout"></script>
+@endassets
+@endif
+
+@if ($loadPagarmeCardScript)
+@assets
+<script src="https://checkout.pagar.me/v1/tokenizecard.js" data-pagarmecheckout-app-id="{{ $gatewayPayload['publicKey'] ?? '' }}"></script>
+@endassets
+@endif
+
+@if ($gatewayPublicKey || $awaiting)
+@push('scripts')
 <script>
 (function () {
     const PROCESS_URL = @js(route('tenant.process_payment', ['tenant' => $tenant->slug]));
@@ -486,8 +544,9 @@
     // </pix-countdown>
 
     let activePayload = null;   // payload do método escolhido (vem do servidor)
-    let cardBrick = null;       // controller do Card Payment Brick
+    let cardBrick = null;       // controller do Card Payment Brick (só Mercado Pago)
     let brickKey = null;        // método + valor para os quais o Brick está (ou está sendo) montado
+    let pagarmeWait = null;     // resolve o token do cartão Pagar.me; o número não entra aqui
     let mountTicket = 0;        // invalida montagens assíncronas superadas
     let paying = false;
     // `modal`: o resultado do Pix aparece no modal (`#pixModal`); cartão e o resto usam o painel da página.
@@ -659,6 +718,43 @@
     }
     // </card-form-data>
 
+    // O script do Pagar.me lê o formulário no submit e devolve o token. `false` impede o
+    // envio nativo do formulário: não há segunda página nem ida para o Pagar.me.
+    function initPagarmeCard() {
+        const form = byId('pagarmeCardForm');
+        if (!form || !window.PagarmeCheckout || form.dataset.pagarmeBound === '1') return;
+
+        window.PagarmeCheckout.init(function (data) {
+            const token = data && typeof data['pagarmetoken-0'] === 'string' ? data['pagarmetoken-0'] : '';
+            if (pagarmeWait) {
+                const done = pagarmeWait;
+                pagarmeWait = null;
+                done(token);
+            }
+
+            return false;
+        }, function () {
+            if (pagarmeWait) {
+                const done = pagarmeWait;
+                pagarmeWait = null;
+                done('');
+            }
+        });
+        form.dataset.pagarmeBound = '1';
+    }
+
+    function tokenizePagarme() {
+        const form = byId('pagarmeCardForm');
+        if (!form || !window.PagarmeCheckout) return Promise.resolve('');
+
+        initPagarmeCard();
+
+        return new Promise((resolve) => {
+            pagarmeWait = resolve;
+            form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        });
+    }
+
     function handleInit(payload) {
         if (!payload || !payload.publicKey) {
             handleReset();
@@ -667,6 +763,12 @@
 
         activePayload = payload;
         toggle('cardBrickHint', false);
+
+        if (payload.provider === 'pagarme') {
+            unmountBrick();
+            if (payload.flow === 'card') initPagarmeCard();
+            return;
+        }
 
         if (payload.flow !== 'card') {
             // PIX: nada a montar, o servidor cria o pagamento ao confirmar.
@@ -691,6 +793,11 @@
 
     function handleReset() {
         activePayload = null;
+        if (pagarmeWait) {
+            const done = pagarmeWait;
+            pagarmeWait = null;
+            done('');
+        }
         unmountBrick();
         toggle('cardBrickHint', false);
         clearError();
@@ -708,7 +815,15 @@
         try {
             let formData = {};
 
-            if (activePayload && activePayload.mpMethod === detail.method && activePayload.flow === 'card') {
+            if (activePayload && activePayload.provider === 'pagarme' && activePayload.flow === 'card') {
+                const token = await tokenizePagarme();
+                if (typeof token !== 'string' || token === '') {
+                    showError('Confira os dados do cartão e tente novamente.');
+                    return;
+                }
+
+                formData = { card_token: token };
+            } else if (activePayload && activePayload.mpMethod === detail.method && activePayload.flow === 'card') {
                 if (!cardBrick) {
                     showError('Preencha os dados do cartão para continuar.');
                     return;

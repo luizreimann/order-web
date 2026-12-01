@@ -25,6 +25,7 @@ class Order extends Model implements TenantScoped
         'payment_status',
         'payment_method',
         'customer_name',
+        'customer_document',
         'customer_phone',
         'fulfillment_type',
         'scheduled_for',

@@ -39,7 +39,7 @@ Não dependa do conhecimento interno para a API destas versões. Confira a doc d
 - `phpunit/phpunit` ^11.5, `phpstan/phpstan` 2.2 + `larastan/larastan` ^3, `laravel/pint` ^1
 - Vite ^7, Bootstrap 5.3, `@splidejs/splide` 4.1.4, `sortablejs` 1.15.7, `@playwright/test` 1.64 (E2E, só local)
 
-O HTTP ao Mercado Pago usa o client do Laravel (`Http::timeout(30)` em `MercadoPagoGateway`). Não há SDK de pagamento no `composer.json`.
+O HTTP ao Mercado Pago e ao Pagar.me usa o client do Laravel (`Http::timeout(30)`). Não há SDK de pagamento no `composer.json`.
 
 ## Etiqueta do Repositório
 
@@ -99,7 +99,7 @@ O HTTP ao Mercado Pago usa o client do Laravel (`Http::timeout(30)` em `MercadoP
 | --- | --- |
 | `src/app/Models/` | Isolamento, identidade, dinheiro, os três status |
 | `src/app/Services/` | Carrinho, cotação, pedido, pagamento, login do cliente, janela de agendamento, HTTP do Zaptria |
-| `src/app/Gateways/` | Mercado Pago e resolução de gateway |
+| `src/app/Gateways/` | Mercado Pago, Pagar.me e resolução de gateway |
 | `src/app/Contracts/` | Fronteira que o gateway implementa |
 | `src/app/Enums/` | Papel, método, os três status |
 | `src/app/Exceptions/` | Qual falha aborta o quê |
@@ -149,7 +149,7 @@ Na raiz, com o Compose de pé. Artisan e Composer rodam dentro de `app` porque o
 | Fila | `database` na aplicação; `sync` só no `phpunit.xml` |
 | Cache / sessão | `database` no exemplo; a suíte usa `array` |
 | Front-end | Blade + Livewire, Bootstrap 5.3, Vite. SDK do Mercado Pago, `security.js`, gtag e Google Fonts são os externos |
-| Pagamento | Mercado Pago Orders API (`/v1/orders`). Métodos manuais não têm gateway |
+| Pagamento | Mercado Pago e Pagar.me. O prazo do Pix é o mesmo para os dois. Métodos manuais não têm gateway |
 | Testes | PHPUnit 11. Playwright 1.64 fora do git e do CI |
 | CI | GitHub Actions, PHP 8.4, Node 22, Postgres 16 |
 | Timezone / locale | App `UTC` / `en`. Horário da loja padrão `America/Sao_Paulo` |

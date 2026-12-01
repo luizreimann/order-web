@@ -4,6 +4,8 @@ namespace App\Livewire\Admin\Tenant;
 
 use App\Enums\PaymentMethod;
 use App\Gateways\MercadoPagoGateway;
+use App\Gateways\PagarmeGateway;
+use App\Gateways\PaymentGatewayManager;
 use App\Livewire\Admin\Concerns\AuthorizesOnHydrate;
 use App\Models\Payment;
 use App\Models\Tenant;
@@ -28,12 +30,16 @@ class PaymentSettings extends Component
 
     public ?string $mp_public_key = null;
 
-    // ARC-006: `access_token` e `webhook_secret` são WRITE-ONLY. NÃO existe propriedade pública para
-    // eles: o valor digitado chega como PARÂMETRO da action (nunca entra no snapshot) e o valor salvo
-    // só é lido no servidor (máscara via computed property, que também não é serializada).
+    public ?string $pagarme_public_key = null;
+
+    // ARC-006: segredos são WRITE-ONLY. NÃO existe propriedade pública para eles: o valor digitado
+    // chega como PARÂMETRO da action (nunca entra no snapshot) e o valor salvo só é lido no servidor
+    // (máscara via computed property, que também não é serializada).
     private const SECRET_MAX_LENGTH = 255;
 
     public ?string $mpConnectionStatus = null;
+
+    public ?string $pagarmeConnectionStatus = null;
 
     public function mount(Tenant $tenant): void
     {
@@ -70,15 +76,22 @@ class PaymentSettings extends Component
     private function loadIntegrations(): void
     {
         $mpSettings = (array) data_get($this->tenant->settings, 'payment.mercadopago', []);
+        $pagarmeSettings = (array) data_get($this->tenant->settings, 'payment.pagarme', []);
 
         // A public key não é segredo (vai ao frontend no checkout): segue editável e visível.
         $this->mp_public_key = data_get($mpSettings, 'public_key');
+        $this->pagarme_public_key = data_get($pagarmeSettings, 'public_key');
     }
 
     /** Credencial salva (decifrada) — uso estritamente local ao servidor; nunca atribuir a propriedade pública. */
     private function storedSecret(string $key): ?string
     {
         return EncryptionHelper::decryptIfNeeded(data_get($this->tenant->settings, "payment.mercadopago.{$key}"));
+    }
+
+    private function storedPagarmeSecret(string $key): ?string
+    {
+        return EncryptionHelper::decryptIfNeeded(data_get($this->tenant->settings, "payment.pagarme.{$key}"));
     }
 
     /**
@@ -123,6 +136,33 @@ class PaymentSettings extends Component
         return WebhookUrl::for(config('app.url'), 'mercadopago', (string) $this->tenant->id);
     }
 
+    public function getPagarmeSecretKeyMaskProperty(): ?string
+    {
+        return Gate::allows('manageIntegrations', $this->tenant)
+            ? $this->maskSecret($this->storedPagarmeSecret('secret_key'))
+            : null;
+    }
+
+    public function getPagarmeWebhookPasswordMaskProperty(): ?string
+    {
+        return Gate::allows('manageIntegrations', $this->tenant)
+            ? $this->maskSecret($this->storedPagarmeSecret('webhook_password'))
+            : null;
+    }
+
+    /**
+     * URL que o lojista cadastra no painel do Pagar.me. A cobrança não envia `notification_url`.
+     * Null = `APP_URL` não é https público. O usuário do Basic (`quitanda`) não entra no JSON.
+     */
+    public function getPagarmeWebhookUrlProperty(): ?string
+    {
+        if (! Gate::allows('manageIntegrations', $this->tenant)) {
+            return null;
+        }
+
+        return WebhookUrl::for(config('app.url'), 'pagarme', (string) $this->tenant->id);
+    }
+
     private function normalizePaymentMethods(array $methods): array
     {
         $seen = [];
@@ -133,21 +173,16 @@ class PaymentSettings extends Component
                 continue;
             }
             $id = (string) ($method['id'] ?? '');
-            if (! $id) {
-                continue;
-            }
-            if (! in_array($id, PaymentMethod::allIds(), true)) {
-                continue;
-            }
-            if (isset($seen[$id])) {
+            $enum = PaymentMethod::tryFromId($id);
+            if ($enum === null || isset($seen[$id])) {
                 continue;
             }
             $seen[$id] = true;
 
             $normalized[] = [
                 'id' => $id,
-                'provider' => (string) ($method['provider'] ?? (PaymentMethod::isMercadoPagoId($id) ? 'mercadopago' : 'manual')),
-                'label' => (string) ($method['label'] ?? (PaymentMethod::tryFromId($id)?->label() ?? $id)),
+                'provider' => $enum->provider(),
+                'label' => (string) ($method['label'] ?? $enum->label()),
                 'enabled' => (bool) ($method['enabled'] ?? false),
                 'instructions' => $method['instructions'] ?? null,
                 'config' => is_array($method['config'] ?? null) ? $method['config'] : [],
@@ -171,30 +206,77 @@ class PaymentSettings extends Component
             && $this->storedSecret('access_token') !== null;
     }
 
-    public function getManualMethodsProperty(): array
+    public function isPagarmeIntegrated(): bool
     {
-        return array_values(array_filter($this->payment_methods, fn ($m) => ! PaymentMethod::isMercadoPagoId($m['id'])));
+        return Gate::allows('manageIntegrations', $this->tenant)
+            && $this->pagarme_public_key
+            && $this->storedPagarmeSecret('secret_key') !== null;
     }
 
-    public function getMercadoPagoMethodsProperty(): array
+    /**
+     * Linhas da lista, na ordem do array. A forma manual entra sempre. A de gateway só entra
+     * com `isConfigured()` — a credencial que cobra, sem `manageIntegrations` e sem o teste.
+     *
+     * @return list<array{method: array<string, mixed>, index: int}>
+     */
+    public function getListedMethodsProperty(): array
     {
-        return array_values(array_filter($this->payment_methods, fn ($m) => PaymentMethod::isMercadoPagoId($m['id'])));
+        return $this->listedRows();
     }
 
     public function getEnabledMethodsProperty(): array
     {
-        $methods = array_filter($this->payment_methods, function ($m) {
-            if (! ($m['enabled'] ?? false)) {
-                return false;
+        $methods = [];
+
+        foreach ($this->listedRows() as $row) {
+            if ($row['method']['enabled'] ?? false) {
+                $methods[] = $row['method'];
             }
-            if (PaymentMethod::isMercadoPagoId($m['id']) && ! $this->isMercadoPagoIntegrated()) {
-                return false;
+        }
+
+        return $methods;
+    }
+
+    /**
+     * @return list<array{method: array<string, mixed>, index: int}>
+     */
+    private function listedRows(): array
+    {
+        $listed = [];
+
+        foreach ($this->payment_methods as $index => $method) {
+            if (! is_array($method) || ! $this->isListed($method)) {
+                continue;
             }
 
+            $listed[] = [
+                'method' => $method,
+                'index' => $index,
+            ];
+        }
+
+        return $listed;
+    }
+
+    private function isListed(array $method): bool
+    {
+        $enum = PaymentMethod::tryFromId((string) ($method['id'] ?? ''));
+
+        if ($enum === null) {
+            return false;
+        }
+
+        if ($enum->isManual()) {
             return true;
-        });
+        }
 
-        return array_values($methods);
+        $manager = app(PaymentGatewayManager::class);
+
+        if (! $manager->has($enum->provider())) {
+            return false;
+        }
+
+        return $manager->forProvider($enum->provider())->isConfigured($this->tenant);
     }
 
     public function toggleMethod(string $methodId): void
@@ -213,30 +295,14 @@ class PaymentSettings extends Component
     {
         $this->authorize('managePaymentMethods', $this->tenant);
 
-        $index = $this->findMethodIndex($methodId);
-        if ($index === null || $index <= 0) {
-            return;
-        }
-
-        $temp = $this->payment_methods[$index - 1];
-        $this->payment_methods[$index - 1] = $this->payment_methods[$index];
-        $this->payment_methods[$index] = $temp;
-        $this->payment_methods = array_values($this->payment_methods);
+        $this->moveListed($methodId, -1);
     }
 
     public function moveMethodDown(string $methodId): void
     {
         $this->authorize('managePaymentMethods', $this->tenant);
 
-        $index = $this->findMethodIndex($methodId);
-        if ($index === null || $index >= count($this->payment_methods) - 1) {
-            return;
-        }
-
-        $temp = $this->payment_methods[$index + 1];
-        $this->payment_methods[$index + 1] = $this->payment_methods[$index];
-        $this->payment_methods[$index] = $temp;
-        $this->payment_methods = array_values($this->payment_methods);
+        $this->moveListed($methodId, 1);
     }
 
     public function reorderMethod(string $methodId, int $oldIndex, int $newIndex): void
@@ -246,14 +312,101 @@ class PaymentSettings extends Component
         if ($oldIndex === $newIndex) {
             return;
         }
-        if (! isset($this->payment_methods[$oldIndex])) {
+
+        $visible = $this->visibleMethods();
+        if (! isset($visible[$oldIndex], $visible[$newIndex])) {
             return;
         }
 
-        $method = $this->payment_methods[$oldIndex];
-        array_splice($this->payment_methods, $oldIndex, 1);
-        array_splice($this->payment_methods, $newIndex, 0, [$method]);
-        $this->payment_methods = array_values($this->payment_methods);
+        if (($visible[$oldIndex]['id'] ?? null) !== $methodId) {
+            return;
+        }
+
+        $this->reorderListed($oldIndex, $newIndex);
+    }
+
+    private function moveListed(string $methodId, int $delta): void
+    {
+        $visible = $this->visibleMethods();
+        $from = null;
+
+        foreach ($visible as $visibleIndex => $method) {
+            if (($method['id'] ?? null) === $methodId) {
+                $from = $visibleIndex;
+                break;
+            }
+        }
+
+        if ($from === null) {
+            return;
+        }
+
+        $to = $from + $delta;
+        if ($to < 0 || $to >= count($visible)) {
+            return;
+        }
+
+        $this->reorderListed($from, $to);
+    }
+
+    /**
+     * Reordena só as linhas visíveis. As ocultas voltam ao índice que tinham.
+     */
+    private function reorderListed(int $oldVisible, int $newVisible): void
+    {
+        $visible = [];
+        $hiddenAt = [];
+
+        foreach ($this->payment_methods as $index => $method) {
+            if (is_array($method) && $this->isListed($method)) {
+                $visible[] = $method;
+            } else {
+                $hiddenAt[$index] = $method;
+            }
+        }
+
+        if (! isset($visible[$oldVisible]) || $newVisible < 0 || $newVisible >= count($visible)) {
+            return;
+        }
+
+        $moved = $visible[$oldVisible];
+        array_splice($visible, $oldVisible, 1);
+        array_splice($visible, $newVisible, 0, [$moved]);
+
+        $total = count($visible) + count($hiddenAt);
+        $merged = array_fill(0, $total, null);
+
+        foreach ($hiddenAt as $index => $method) {
+            if ($index >= 0 && $index < $total) {
+                $merged[$index] = $method;
+            }
+        }
+
+        $cursor = 0;
+        foreach ($merged as $index => $slot) {
+            if ($slot !== null) {
+                continue;
+            }
+
+            $merged[$index] = $visible[$cursor];
+            $cursor++;
+        }
+
+        $this->payment_methods = array_values($merged);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function visibleMethods(): array
+    {
+        $visible = [];
+
+        foreach ($this->payment_methods as $method) {
+            if (is_array($method) && $this->isListed($method)) {
+                $visible[] = $method;
+            }
+        }
+
+        return $visible;
     }
 
     private function findMethodIndex(string $methodId): ?int
@@ -452,6 +605,111 @@ class PaymentSettings extends Component
         } catch (\Throwable) {
             // Sem log/flash da exceção: a mensagem poderia carregar o token (header Authorization).
             $this->mpConnectionStatus = 'failed';
+        }
+    }
+
+    /**
+     * Salva o bloco `payment.pagarme` inteiro. Segredos vazios preservam o cifrado; preenchidos
+     * substituem. Chave extra dentro do bloco é descartada. `mercadopago` e `methods` não mudam.
+     */
+    public function savePagarmeIntegrations(?string $secretKey = null, ?string $webhookPassword = null): void
+    {
+        $this->authorize('manageIntegrations', $this->tenant);
+
+        $this->resetErrorBag();
+        $this->validate([
+            'pagarme_public_key' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $secret = $this->validatedSecret($secretKey, 'pagarme_secret_key');
+        $password = $this->validatedSecret($webhookPassword, 'pagarme_webhook_password');
+
+        if ($secret === null || $password === null) {
+            return;
+        }
+
+        $settings = $this->tenant->settings ?? [];
+        $current = (array) data_get($settings, 'payment.pagarme', []);
+
+        data_set($settings, 'payment.pagarme', [
+            'public_key' => $this->pagarme_public_key ?: null,
+            'secret_key' => $secret !== ''
+                ? EncryptionHelper::encryptIfNeeded($secret)
+                : ($current['secret_key'] ?? null),
+            'webhook_password' => $password !== ''
+                ? EncryptionHelper::encryptIfNeeded($password)
+                : ($current['webhook_password'] ?? null),
+        ]);
+
+        $this->tenant->settings = $settings;
+        $this->tenant->save();
+
+        $this->pagarmeConnectionStatus = null;
+
+        session()->flash('status_pagarme', 'Credenciais do Pagar.me salvas!');
+    }
+
+    public function clearPagarmeSecretKey(): void
+    {
+        $this->authorize('manageIntegrations', $this->tenant);
+
+        $this->clearPagarmeSecret('secret_key');
+
+        session()->flash('status_pagarme', 'Secret Key removida.');
+    }
+
+    public function clearPagarmeWebhookPassword(): void
+    {
+        $this->authorize('manageIntegrations', $this->tenant);
+
+        $this->clearPagarmeSecret('webhook_password');
+
+        session()->flash('status_pagarme', 'Senha do webhook removida.');
+    }
+
+    private function clearPagarmeSecret(string $key): void
+    {
+        $settings = $this->tenant->settings ?? [];
+        data_set($settings, "payment.pagarme.{$key}", null);
+
+        $this->tenant->settings = $settings;
+        $this->tenant->save();
+
+        $this->pagarmeConnectionStatus = null;
+    }
+
+    /**
+     * Testa a conexão. `$secretKey` vazio = usa a credencial salva; preenchido = usa a digitada
+     * (somente em memória). Sem credencial, o status é descartado: a badge fica «Não configurado».
+     */
+    public function testPagarmeConnection(?string $secretKey = null): void
+    {
+        $this->authorize('manageIntegrations', $this->tenant);
+
+        $secret = trim((string) $secretKey);
+        if ($secret === '') {
+            $secret = (string) $this->storedPagarmeSecret('secret_key');
+        }
+
+        if (! $this->pagarme_public_key || $secret === '' || mb_strlen($secret) > self::SECRET_MAX_LENGTH) {
+            $this->pagarmeConnectionStatus = null;
+
+            return;
+        }
+
+        try {
+            $tempTenant = clone $this->tenant;
+            $tempSettings = $tempTenant->settings ?? [];
+            data_set($tempSettings, 'payment.pagarme.public_key', $this->pagarme_public_key);
+            data_set($tempSettings, 'payment.pagarme.secret_key', EncryptionHelper::encryptIfNeeded($secret));
+            $tempTenant->settings = $tempSettings;
+
+            $result = app(PagarmeGateway::class)->testConnection($tempTenant);
+
+            $this->pagarmeConnectionStatus = $result ? 'connected' : 'failed';
+        } catch (\Throwable) {
+            // Sem log/flash da exceção: a mensagem poderia carregar a secret key (Authorization Basic).
+            $this->pagarmeConnectionStatus = 'failed';
         }
     }
 

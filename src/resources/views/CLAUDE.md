@@ -35,6 +35,7 @@ Gaveta de markup. Regra de negócio não nasce aqui. O que cada tela grava está
 ## Como Usar
 
 - Regra de negócio não nasce em Blade. A tela que grava está em `src/app/Livewire`. Esta pasta é a casca.
+- As fichas do pedido (`livewire/admin/orders/show` e `livewire/tenant/account/order-show`) mostram `CpfCnpj::format` de `customer_document`. Sem CPF, a linha não aparece. Não editam o campo.
 - Gaveta: componente sem contrato (`btn`, `card`, `form-field` e os demais citados no topo) não ganha seção aqui.
 - Cor e fonte só em `partials/tenant-theme`, via `TenantTheme`. Não interpole coluna nem `settings` num `<style>`. `--bs-secondary-rgb` e `.badge.bg-secondary` não recebem a cor da loja.
 - Analytics entra por `Js::from` depois de `GoogleAnalyticsId::valid`. Não concatene o id no script.

@@ -291,6 +291,31 @@ class ReconcilePaymentsCommandTest extends TestCase
         $this->assertSame(OrderStatus::PENDING, $grace->fresh()->status);
     }
 
+    public function test_pix_only_includes_an_old_pagarme_pix_and_leaves_its_card_and_mercado_pago_debit_alone(): void
+    {
+        // Pix do Pagar.me sem prazo gravado, antigo: a mesma janela do Pix online. O cartão dele
+        // e o débito do Mercado Pago ficam fora dessa varredura.
+        [$pagarmePix] = $this->open('ORDTEST900031', 'pending', ageMinutes: 60);
+        Order::withoutTenantScope()->whereKey($pagarmePix->id)->update(['payment_method' => 'pagarme_pix']);
+        $pagarmeCard = $this->open('ORDTEST900032', 'in_process', ageMinutes: 60)[0];
+        Order::withoutTenantScope()->whereKey($pagarmeCard->id)->update(['payment_method' => 'pagarme_credit_card']);
+        $debit = $this->open('ORDTEST900033', 'in_process', ageMinutes: 60)[0];
+        Order::withoutTenantScope()->whereKey($debit->id)->update(['payment_method' => 'mp_debit_card']);
+        $this->mpSays([
+            'ORDTEST900031' => ['cancelled', $pagarmePix],
+            'ORDTEST900032' => ['cancelled', $pagarmeCard],
+            'ORDTEST900033' => ['cancelled', $debit],
+        ]);
+
+        $this->artisan('payments:reconcile', ['--pix-only' => true])
+            ->expectsOutputToContain('consultados: 1; atualizados: 1')
+            ->assertSuccessful();
+
+        $this->assertSame(OrderStatus::CANCELLED, $pagarmePix->fresh()->status);
+        $this->assertSame(OrderStatus::PENDING, $pagarmeCard->fresh()->status, 'cartão do Pagar.me fica fora da janela do Pix');
+        $this->assertSame(OrderStatus::PENDING, $debit->fresh()->status, 'débito do Mercado Pago fica fora da janela do Pix');
+    }
+
     public function test_it_does_not_touch_card_payments_with_pix_only_but_expires_an_old_pix_without_a_stored_window(): void
     {
         // Cartão em análise, antigo: fora do alcance da janela. Pix antigo SEM `pix_expires_at`

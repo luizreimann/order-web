@@ -4,7 +4,7 @@ Papel novo: só `Role::permissions()`. As policies não conhecem papel.
 
 `tenant_admin` recebe `Permission::cases()`. `platform_admin` recebe lista vazia e não tem `tenant_id`. `requiresTenant()` é falso só para ele. Papel legado não é case: `resolvedRole()` e o guard leem com `tryFrom` e negam.
 
-`PaymentMethod`: manuais `cash_on_delivery`, `card_on_delivery`, `pix_manual` (`provider()` `manual`); Mercado Pago `mp_pix`, `mp_credit_card`, `mp_debit_card` (`provider()` `mercadopago`). `isOnlinePix()` é só `mp_pix`. E-mail de cobrança online: `EMAIL_RULES` (`email:rfc,filter`, max 180).
+`PaymentMethod`: manuais `cash_on_delivery`, `card_on_delivery`, `pix_manual` (`provider()` `manual`); Mercado Pago `mp_pix`, `mp_credit_card`, `mp_debit_card` (`provider()` `mercadopago`); Pagar.me `pagarme_pix`, `pagarme_credit_card` (`provider()` `pagarme`). `isOnlinePix()` é `mp_pix` e `pagarme_pix`. E-mail de cobrança online: `EMAIL_RULES` (`email:rfc,filter`, max 180).
 
 Três status, e não se misturam. Colunas e o efeito no pedido: `src/app/Models/CLAUDE.md` e `src/app/Services/CLAUDE.md`.
 

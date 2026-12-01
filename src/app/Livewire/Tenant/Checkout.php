@@ -22,11 +22,13 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Tenant;
 use App\Rules\PhoneNumber;
+use App\Rules\ValidCpf;
 use App\Services\CartService;
 use App\Services\CouponService;
 use App\Services\FulfillmentService;
 use App\Services\OrderService;
 use App\Services\SchedulingService;
+use App\Support\CpfCnpj;
 use App\Support\FulfillmentQuote;
 use App\Support\Phone;
 use App\Support\PixExpiration;
@@ -35,6 +37,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
@@ -81,6 +84,9 @@ class Checkout extends Component
     public string $customer_phone = '';
 
     public string $customer_email = '';
+
+    /** CPF de quem paga. O serviço lê a chave `document` e grava o canônico. */
+    public string $customer_document = '';
 
     public ?string $payment_method = null;
 
@@ -131,12 +137,14 @@ class Checkout extends Component
         $this->address_city = (string) data_get($tenant->settings, 'address.city', '');
         $this->address_state = strtoupper((string) data_get($tenant->settings, 'address.state', ''));
 
-        // Preencher dados do cliente autenticado
+        // Preencher dados do cliente autenticado. O CPF é o do pedido mais recente
+        // deste cliente nesta loja; visitante e o documento da loja não preenchem.
         $customer = Auth::guard('customer')->user();
         if ($customer) {
             $this->customer_name = $customer->name ?: '';
             $this->customer_phone = Phone::display($customer->phone) ?? '';
             $this->customer_email = $customer->email ?: '';
+            $this->customer_document = $this->latestCustomerDocument((string) $customer->getAuthIdentifier());
         }
     }
 
@@ -218,15 +226,19 @@ class Checkout extends Component
         $this->customer_name = trim($this->customer_name);
         $this->customer_phone = trim($this->customer_phone);
         $this->customer_email = trim($this->customer_email);
+        $this->customer_document = trim($this->customer_document);
 
         $this->validate([
             'customer_name' => ['required', 'string', 'min:2', 'max:120'],
             'customer_phone' => ['nullable', 'string', 'max:40', new PhoneNumber],
             'customer_email' => ['required', ...PaymentMethod::EMAIL_RULES],
+            'customer_document' => ['required', 'string', new ValidCpf],
         ], [
             'customer_email.required' => $method->emailRequirementMessage(),
             'customer_email.email' => $method->emailRequirementMessage(),
             'customer_email.max' => $method->emailRequirementMessage(),
+        ], [
+            'customer_document' => 'CPF',
         ]);
 
         if ($this->subtotalCents <= 0) {
@@ -248,11 +260,7 @@ class Checkout extends Component
         $this->dispatch(
             'checkout-mp-pay',
             method: $method->value,
-            customer: [
-                'name' => $this->customer_name,
-                'phone' => $this->customer_phone,
-                'email' => $this->customer_email,
-            ],
+            customer: $this->customerData(),
             fulfillment: $this->fulfillmentInput(),
             schedule: $this->scheduleInput(),
         );
@@ -347,6 +355,9 @@ class Checkout extends Component
             $this->totalCents,
             route('tenant.process_payment', ['tenant' => $this->tenant->slug])
         );
+
+        // O nome do evento é histórico. `provider` + `flow` valem para os dois gateways.
+        $payload['provider'] = $gateway->key();
 
         // E-mail do formulário (só se válido) para pré-preencher o formulário do gateway: o
         // cliente não deve digitá-lo duas vezes. Nada é inventado quando falta.
@@ -556,6 +567,52 @@ class Checkout extends Component
     public function isDelivery(): bool
     {
         return $this->fulfillment_type === FulfillmentType::Delivery->value;
+    }
+
+    /**
+     * Quem paga. A chave do CPF é `document`: é o que `createFromCart` lê.
+     *
+     * @return array{name: string, email: string, phone: string, document: string}
+     */
+    private function customerData(): array
+    {
+        return [
+            'name' => $this->customer_name,
+            'email' => $this->customer_email,
+            'phone' => $this->customer_phone,
+            'document' => $this->customer_document,
+        ];
+    }
+
+    /**
+     * Pedido mais recente deste cliente nesta loja com CPF gravado.
+     * Não lê `settings.store`. Sem documento, o campo abre vazio.
+     */
+    private function latestCustomerDocument(string $customerId): string
+    {
+        $document = Order::query()
+            ->forTenant($this->tenant->id)
+            ->where('customer_id', $customerId)
+            ->whereNotNull('customer_document')
+            ->where('customer_document', '!=', '')
+            ->orderByDesc('created_at')
+            ->orderByDesc('number')
+            ->value('customer_document');
+
+        return CpfCnpj::format(is_string($document) ? $document : null);
+    }
+
+    /**
+     * O serviço lança em `customer_document`. O campo da tela tem esse nome;
+     * o erro fica nele e a exceção não vira 500.
+     */
+    private function addCustomerDocumentErrors(ValidationException $e): void
+    {
+        $messages = $e->errors()['customer_document'] ?? [$e->getMessage()];
+
+        foreach ($messages as $message) {
+            $this->addError('customer_document', (string) $message);
+        }
     }
 
     /** @return array{type: string, region_id: string|null, address: array<string, string>} */
@@ -958,11 +1015,7 @@ class Checkout extends Component
         try {
             app(OrderService::class)->createFromCart(
                 $this->tenant,
-                [
-                    'name' => $this->customer_name,
-                    'email' => $this->customer_email,
-                    'phone' => $this->customer_phone,
-                ],
+                $this->customerData(),
                 $cart,
                 $method->value,
                 ['provider' => $provider],
@@ -994,6 +1047,10 @@ class Checkout extends Component
             $this->addError('cart', $e->getMessage().' Ajuste o carrinho e tente novamente.');
 
             return;
+        } catch (ValidationException $e) {
+            $this->addCustomerDocumentErrors($e);
+
+            return;
         }
 
         app(CartService::class)->clear($this->tenant);
@@ -1005,12 +1062,16 @@ class Checkout extends Component
     public function placeOrderManual(OrderService $orderService): void
     {
         $this->forgetStaleScheduledOn();
+        $this->customer_document = trim($this->customer_document);
 
         $this->validate([
             'customer_name' => ['required', 'string', 'min:2', 'max:120'],
             'customer_phone' => ['nullable', 'string', 'max:40', new PhoneNumber],
             'customer_email' => ['required', 'email', 'max:180'],
+            'customer_document' => ['required', 'string', new ValidCpf],
             'payment_method' => ['required', 'in:'.implode(',', PaymentMethod::manualIds())],
+        ], [], [
+            'customer_document' => 'CPF',
         ]);
 
         if ($this->subtotalCents <= 0) {
@@ -1030,11 +1091,7 @@ class Checkout extends Component
         try {
             $orderService->createFromCart(
                 $this->tenant,
-                [
-                    'name' => $this->customer_name,
-                    'email' => $this->customer_email,
-                    'phone' => $this->customer_phone,
-                ],
+                $this->customerData(),
                 $cart,
                 $this->payment_method,
                 [
@@ -1070,6 +1127,10 @@ class Checkout extends Component
             // Rollback total: nenhum pedido/baixa foi gravado e o carrinho é preservado
             // para o cliente ajustar a quantidade.
             $this->addError('cart', $e->getMessage().' Ajuste o carrinho e tente novamente.');
+
+            return;
+        } catch (ValidationException $e) {
+            $this->addCustomerDocumentErrors($e);
 
             return;
         }

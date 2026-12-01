@@ -7,12 +7,12 @@
             <div class="btn-group" role="group">
                 <x-btn variant="secondary" outline size="sm"
                        wire:click="moveMethodUp('{{ $method['id'] }}')"
-                       :disabled="$index === 0">
+                       :disabled="$visibleIndex === 0">
                     <i class="fa-solid fa-arrow-up"></i>
                 </x-btn>
                 <x-btn variant="secondary" outline size="sm"
                        wire:click="moveMethodDown('{{ $method['id'] }}')"
-                       :disabled="$index === count($payment_methods) - 1">
+                       :disabled="$visibleIndex === $visibleCount - 1">
                     <i class="fa-solid fa-arrow-down"></i>
                 </x-btn>
             </div>
@@ -27,6 +27,8 @@
                     {{-- Tag de provedor (não é status de domínio): `primary` não é aceito por <x-status-badge>. --}}
                     @if(($method['provider'] ?? '') === 'mercadopago')
                         <span class="badge text-bg-primary">Mercado Pago</span>
+                    @elseif(($method['provider'] ?? '') === 'pagarme')
+                        <span class="badge text-bg-primary">Pagar.me</span>
                     @else
                         <span class="badge text-bg-secondary">Manual</span>
                     @endif

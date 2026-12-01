@@ -22,14 +22,17 @@ Checkout online (`TenantPaymentController`), login do admin e a pausa da loja. O
 
 Campo do método: `payment_method` ou, nome histórico do Brick, `mp_method`. Manual ou desconhecido: 422. Tem de estar em `settings.payment.methods` com `enabled`, e o gateway `isConfigured`. Senão 422.
 
-Do JSON só entram: método, `customer` (name, phone, email), `fulfillment` (`type`, `region_id`, `address` com line1, line2, city, state, postal_code), `formData` e `device_session_id`. Do JSON também entra `schedule` irmão de `fulfillment` (`date` e `option` com kind, start, end). `fulfillmentFrom` não ganha campo. Carrinho, preço e total saem de `CartService` (sessão + banco). Os códigos também, na ordem da sessão, e entram na `checkoutKey`. Campo de cupom no JSON não muda o total. Taxa e mínimo são recalculados. Outro campo de fulfillment é descartado. Label e qualquer outra chave de `schedule` também.
+Do JSON só entram: método, `customer` (name, phone, email, document), `fulfillment` (`type`, `region_id`, `address` com line1, line2, city, state, postal_code), `formData` e `device_session_id`. Do JSON também entra `schedule` irmão de `fulfillment` (`date` e `option` com kind, start, end). `fulfillmentFrom` não ganha campo. Carrinho, preço e total saem de `CartService` (sessão + banco). Os códigos também, na ordem da sessão, e entram na `checkoutKey`. Campo de cupom no JSON não muda o total. Taxa e mínimo são recalculados. Outro campo de fulfillment é descartado. Label e qualquer outra chave de `schedule` também.
 
-Nome e e-mail obrigatórios. E-mail inválido em `PaymentMethod::EMAIL_RULES` não cobra. Telefone vazio segue. Telefone preenchido passa em `PhoneNumber` antes de `begin`: inválido responde 422 com `message` e `errors` e não cria pedido. `DeviceSessionId::sanitize`: 8–512 de `[A-Za-z0-9._-]`; inválido vira null e o pagamento segue.
+Nome e e-mail obrigatórios. E-mail inválido em `PaymentMethod::EMAIL_RULES` não cobra. Telefone vazio segue. Telefone preenchido passa em `PhoneNumber` antes de `begin`: inválido responde 422 com `message` e `errors` e não cria pedido. CPF obrigatório: `customer.document` passa em `required` e `ValidCpf` antes de `begin`. Vazio, CPF inválido e CNPJ respondem 422 com `message` e `errors.customer_document` e não criam pedido. A chave no array de `begin` é `document`. `ValidationException` nesse campo volta 422 e não vira 500. `DeviceSessionId::sanitize`: 8–512 de `[A-Za-z0-9._-]`; inválido vira null e o pagamento segue.
+
+Corpo com número, validade ou CVV responde 422 e não chama o gateway. Não cria pedido. A chave `number` sob `identification` é o documento do Brick e não entra nessa recusa.
 
 Nonce da sessão (`checkout.nonce.{tenantId}`) entra na `checkoutKey`. `begin()` + `charge()`. Total a pagar zero: `process_payment` não cobra, responde 200 com `ok` e `free: true`, e não cria linha em `payments`. `SchedulingException` vira 422 com `message`, e `charge()` não roda.
 
 | Resultado | HTTP |
 |---|---|
+| número, validade ou CVV no corpo | 422; o gateway não é chamado e nada é gravado |
 | estoque, carrinho vazio, mínimo, endereço | 422 com `error` (`insufficient_stock` não cobrou e não gravou) |
 | dia ou opção de agendamento | 422 com `message`; `charge()` não roda |
 | tentativa existente ainda `created` sem id no gateway | 409 `payment_in_progress` |

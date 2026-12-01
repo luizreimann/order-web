@@ -12,6 +12,7 @@ Gaveta. Este arquivo é o índice dela: qualquer edição aqui carrega o arquivo
 | `FulfillmentQuote` | Cotação imutável. Quem calcula é `FulfillmentService` (`src/app/Services/CLAUDE.md`). `snapshot()` vai para `orders.meta.fulfillment`. |
 | `PixExpiration` | `expiration_time` do Mercado Pago. Padrão `PT30M`, faixa 30 min–30 dias. Fora disso, `PT30M`. |
 | `PixWindow` | Prazo nosso do Pix: padrão e teto 300 s, piso 60 s, mais 10 s. Chave `payments.meta.pix_expires_at`. Cartão não vence aqui. |
+| `PixQr` | Único lugar do PNG do Pix. `base64` transforma o EMV (copia-e-cola) em base64 de PNG. Vazio ou só espaços devolve null. Não baixa URL e não chama a rede. |
 | `WebhookSecurity` | Sem secret, webhook falha fechado. Exceção: `local` e `testing`. |
 | `WebhookUrl` | URL do painel só se for https público, porta 443, sem localhost, IP privado ou TLD local. Senão null. |
 | `EncryptionHelper` | `enc:` + `Crypt`. Já cifrado não cifra de novo. Falha ao decifrar devolve null, não a string `enc:`. |
