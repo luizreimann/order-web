@@ -34,7 +34,7 @@ A leitura é `FulfillmentService` (`src/app/Services/CLAUDE.md`). Este formulár
 
 ## Loja, contato, redes
 
-`store`: `short_description` 160, `full_description` 2000, `show_about` padrão verdadeiro.
+`store`: `short_description` 160, `full_description` 2000, `show_about` padrão verdadeiro. `document` é o canônico de 11 ou 14 dígitos, ou null. Vazio grava null. A máscara não é gravada. Reabrir mostra `CpfCnpj::format`. Inválido não chama `data_set`.
 
 `contact`: `phone` e `whatsapp` vazios gravam vazio; preenchidos passam em `PhoneNumber` e gravam o canônico nacional. Reabrir mostra a máscara (`Phone::format`); texto que não é telefone continua visível até gravar de novo. `email`, `whatsapp_message` 500, `show_whatsapp_button` padrão falso. `getWhatsAppUrl` monta `https://wa.me/55` + nacional; o legado `55…` não ganha outro 55.
 

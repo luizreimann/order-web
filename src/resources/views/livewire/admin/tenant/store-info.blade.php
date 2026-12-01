@@ -7,6 +7,13 @@
 
     <x-card>
         <form wire:submit.prevent="save" class="row g-3">
+            <div class="col-md-6">
+                <x-form-field name="document" label="Documento"
+                              help="CNPJ da empresa ou CPF do representante."
+                              wire:model="document" placeholder="000.000.000-00"
+                              data-document-mask />
+            </div>
+
             <div class="col-12">
                 <x-form-field name="short_description" label="Descrição curta"
                               help="Máximo 160 caracteres. Usada em resultados de busca e compartilhamentos."

@@ -51,13 +51,17 @@ Home lista vitrines ativas da loja, `sort_order`, e descarta as que `getProducts
 
 ## Conta do cliente
 
-`/conta` e `/conta/perfil` exigem `tenant.customer.auth`. Sem cliente: página redireciona à home com flash; `POST /livewire/update` é 403.
+`/conta`, `/conta/perfil`, `/conta/pedidos`, `/conta/pedidos/{orderId}` e `/conta/pedidos/{orderId}/fatura` exigem `tenant.customer.auth`. Sem cliente: página redireciona à home com flash; `POST /livewire/update` é 403. A fatura não é componente: deslogado redireciona e não recebe PDF.
 
-Os dois usam `AuthenticatesTenantCustomer`. O snapshot do Livewire reidrata `Customer` sem o scope e sobrevive a logout. Escrever ou ler dados da conta usa a instância que o guard devolve nesta request, nunca `$this->customer` do snapshot. Cliente da sessão diferente do snapshot, ou de outra loja: 403.
+Os quatro usam `AuthenticatesTenantCustomer`. O snapshot do Livewire reidrata `Customer` sem o scope e sobrevive a logout. Escrever ou ler dados da conta usa a instância que o guard devolve nesta request, nunca `$this->customer` do snapshot. Cliente da sessão diferente do snapshot, ou de outra loja: 403.
 
-`Index` lista 5 pedidos do cliente re-resolvido, mais recentes primeiro, e repete a checagem no `render`. Na conta, com snapshot, a linha mostra o dia `d/m/Y` e o `label` (`meta.scheduling.option.label`). Sem snapshot, a coluna Data segue `created_at`. `Profile::save()` grava nome, e-mail e telefone nessa instância. Telefone aqui é obrigatório, canônico e único na loja (`UniqueCustomerPhone`, ignora o próprio). No checkout o telefone é opcional: quem edita cadastro já preenchido é o perfil (e o admin), não o checkout.
+`Index` lista 5 pedidos do cliente re-resolvido, mais recentes primeiro, e repete a checagem no `render`. O cumprimento e o subtítulo ficam no topo da coluna de conteúdo, fora do cartão; Sair é o botão secundário com contorno, à direita. Na conta, com snapshot, a linha mostra o dia `d/m/Y` e o `label` (`meta.scheduling.option.label`). Sem snapshot, a coluna Data segue `created_at`. A linha abre a ficha. `Profile::save()` grava nome, e-mail e telefone nessa instância. Telefone aqui é obrigatório, canônico e único na loja (`UniqueCustomerPhone`, ignora o próprio). No checkout o telefone é opcional: quem edita cadastro já preenchido é o perfil (e o admin), não o checkout.
 
-`LoginPopup` abre se não há cookie `customer_session_{tenantId}` nem `login_popup_dismissed_{tenantId}`. O popup tem o segundo passo, o código digitado não é propriedade pública, e fechar no primeiro passo continua sem sessão. Pedir o código não cria cliente; acertar, ou entrar sem remetente, enfileira o cookie de 90 dias. `dismiss` enfileira o cookie de 1 dia. Não há rota de logout do cliente; `logout()` no serviço zera `session_token` e os testes de revogação chamam isso direto.
+`Orders` (`tenant.account.orders`) lista todos os pedidos desse cliente, `created_at` descendente e `number` descendente no empate, sem `limit` e sem página. A linha traz número, o mesmo `created_at` (`d/m/Y H:i`, sem converter fuso), status e total, e abre a ficha. Não copia o agendamento. Sem pedido, o texto é o do Início: «Você ainda não fez nenhum pedido.», sem fatura. Pedido de outra pessoa não entra. O menu Minha Conta é o partial `menu`: Início, Meus Dados, Pedidos, sem Sair. Sair continua só no `x-page-header` do `Index`.
+
+`OrderShow` (`tenant.account.orders.show`) é a ficha, `GET /{tenant}/conta/pedidos/{orderId}`. O parâmetro é o id. A busca é `Order::query()->forTenant` do tenant desta request (`TenantContext`, não o model do snapshot), `where('id', $orderId)`, `where('customer_id', $customer->id)` e `firstOrFail()`, com `items` e `orderCoupons`. O cliente é o que o guard devolve nesta request. Não usa `OrderPolicy`. Não há propriedade pública de status, item, total ou pagamento, nem método de escrita. Mostra o número, o mesmo `created_at`, o status, os itens (nome, quantidade, preço da linha e a observação do item quando houver), o subtotal, o desconto quando `discount_cents` é maior que zero (códigos de `orderCoupons` com desconto maior que zero, na ordem de `position`), a taxa no critério da fatura (entrega sempre, inclusive zero, com `via` e `meta.fulfillment.region_name` quando o nome é string; retirada só se a taxa é maior que zero), o total, `FulfillmentType::label()`, o endereço só na entrega, o dia combinado quando houver, o método quando houver e as observações quando houver. Nome, telefone e endereço são os gravados no pedido. Método conhecido usa `PaymentMethod::tryFrom()` e `label()`; outro texto sai como gravado; sem método, a linha não aparece. O dia é `scheduled_on` em `d/m/Y` sem converter fuso; sem `scheduled_on` e com `scheduled_for`, é o dia desse instante no fuso de `SchedulingService::timezone()`. `meta.scheduling.option.label` string entra na mesma linha (Data de entrega ou Data de retirada). Pedido cancelado abre. Pedido de outra pessoa, de outra loja, inexistente ou com `customer_id` null é 404. Deslogado não abre. O menu destaca Pedidos. Sair não está na ficha. Baixar fatura aponta para `tenant.account.orders.invoice`. O Início e a lista não têm esse link.
+
+`LoginPopup` abre se não há cookie `customer_session_{tenantId}` nem `login_popup_dismissed_{tenantId}`. O popup tem o segundo passo, o código digitado não é propriedade pública, e fechar no primeiro passo continua sem sessão. Pedir o código não cria cliente; acertar, ou entrar sem remetente, enfileira o cookie de 90 dias. `dismiss` enfileira o cookie de 1 dia. Sair fica no `Index` da conta: `logout()` resolve o cliente pelo guard, chama `CustomerAuthService::logout()` com o `session_token` e enfileira `deleteCookie()`, e volta à home da loja. Não há rota de logout; o serviço continua o único emissor do cookie.
 
 ## Como Usar
 
@@ -68,7 +72,8 @@ Os dois usam `AuthenticatesTenantCustomer`. O snapshot do Livewire reidrata `Cus
 - Conta usa `AuthenticatesTenantCustomer`. Leia e grave o `Customer` que o guard devolveu nesta request. `$this->customer` do snapshot sobrevive a logout e vem sem scope.
 - `TenantHelper::isOpen()` é texto de header. Não trave carrinho nem checkout com ele.
 - Telefone do checkout é opcional. Telefone do perfil é obrigatório. Reabrir mostra a máscara e o gravado é o canônico. Não unifique os dois sem decisão de produto.
-- Não há rota de logout do cliente. Revogação é `CustomerAuthService::logout()`. Não invente a rota para "completar" o fluxo.
+- A ficha do pedido não grava status, item, total nem pagamento. A busca repete `forTenant` e o `customer_id` do guard. Não use `OrderPolicy`.
+- Sair é `logout()` no `Index` da conta. Não crie rota: o cookie sai só de `CustomerAuthService`. O header da loja, Meus Dados, Pedidos, a ficha e o menu Minha Conta não mostram o botão.
 
 ## Exemplo Real
 
@@ -77,6 +82,7 @@ Os dois usam `AuthenticatesTenantCustomer`. O snapshot do Livewire reidrata `Cus
 > - `src/resources/views/livewire/tenant/checkout.blade.php` — o POST e os eventos do Brick.
 > - `src/app/Livewire/Tenant/Concerns/AuthenticatesTenantCustomer.php` — a conta que não usa o snapshot.
 > - `src/app/Livewire/Tenant/ProductShow.php` — `add()` delega ao `CartService`.
+> - `src/app/Livewire/Tenant/Account/OrderShow.php` — ficha só leitura; a busca não usa o snapshot.
 
 ## Manutenção deste arquivo
 

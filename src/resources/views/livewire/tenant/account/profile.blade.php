@@ -1,21 +1,7 @@
 <div class="container py-4">
     <div class="row">
         <div class="col-12 col-md-3 mb-4">
-            <x-card>
-                <div class="vstack gap-2">
-                    <x-section-title>Minha Conta</x-section-title>
-                    <div class="list-group list-group-flush">
-                        <a href="{{ route('tenant.account', ['tenant' => $tenant->slug]) }}" class="list-group-item list-group-item-action">
-                            <i class="fa-solid fa-home me-2"></i>
-                            Início
-                        </a>
-                        <a href="{{ route('tenant.account.profile', ['tenant' => $tenant->slug]) }}" class="list-group-item list-group-item-action active">
-                            <i class="fa-solid fa-user me-2"></i>
-                            Meus Dados
-                        </a>
-                    </div>
-                </div>
-            </x-card>
+            @include('livewire.tenant.account.menu')
         </div>
 
         <div class="col-12 col-md-9">

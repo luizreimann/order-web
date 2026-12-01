@@ -7,6 +7,7 @@ Gaveta. Este arquivo é o índice dela: qualquer edição aqui carrega o arquivo
 | `Money` | Única conversão real → centavos. `toCents` devolve null se não entender; não vira 0. "1.250" sem vírgula é inválido. Float arredonda ao centavo. Teto `MAX_CENTS`. |
 | `Percent` | Única conversão de texto de porcentagem → pontos-base. 100% = 10000. Não entendeu, devolve null; não vira 0. |
 | `Phone` | Único normalizador. Canônico = só dígitos, sem DDI 55 quando o número é brasileiro de 12 ou 13 dígitos e o DDD é 11–99. DDD 55 (10 ou 11 dígitos) não perde o prefixo. `isValid`: 10 ou 11, DDD sem zero, `+` só se for `+55`. `format`: `(11) 3333-4444` ou `(11) 99999-9999`; outro comprimento devolve os dígitos. `display`: se `isValid`, `format`; senão o texto gravado (`format` sem dígito é vazio). |
+| `CpfCnpj` | Único validador. `isValid` tira o que não é dígito: 11 passa no CPF, 14 no CNPJ. Todos os dígitos iguais não vale. Verificador errado não vale. `canonical` devolve os dígitos ou null. `format`: `000.000.000-00` ou `00.000.000/0000-00`; sem documento válido, `''`. |
 | `TenantContext` | Tenant da execução. Binding scoped. Três estados e o que cada um filtra: `src/app/Models/CLAUDE.md`. |
 | `FulfillmentQuote` | Cotação imutável. Quem calcula é `FulfillmentService` (`src/app/Services/CLAUDE.md`). `snapshot()` vai para `orders.meta.fulfillment`. |
 | `PixExpiration` | `expiration_time` do Mercado Pago. Padrão `PT30M`, faixa 30 min–30 dias. Fora disso, `PT30M`. |

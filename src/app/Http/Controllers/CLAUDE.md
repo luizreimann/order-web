@@ -60,14 +60,18 @@ A assinatura é `sha256=` + HMAC-SHA256 de `{timestamp}.{corpo_cru}` com `servic
 
 `instance.status_changed` grava `settings.whatsapp.status` e `number` (nacional, ou null) com `data_set` do bloco inteiro. `order_updates`, `templates` e o resto do JSON sobrevivem. QR não entra. Loja desconhecida (`external_id` = `tenants.id`) responde 204 e não cria tenant. `message.received` e evento desconhecido: 204, sem cliente, sem código, e `lid` não é telefone.
 
+## Fatura
+
+`OrderInvoiceController` entrega `GET /{tenant}/conta/pedidos/{orderId}/fatura` e `GET /{tenant}/admin/pedidos/{orderId}/fatura`. Autoriza como a ficha — cliente com `forTenant` e `customer_id` do guard, sem `OrderPolicy`; loja com `forTenant` e `authorize('view')` — e devolve os bytes de `OrderInvoice`. Não lê total do request. A resposta é `application/pdf`, `attachment` `Fatura-{número}.pdf`, `Cache-Control: private, no-store`.
+
 ## Como Usar
 
-- Tela nova é componente Livewire, não controller. Controller fica para o que não é componente: login do admin, pausa, `process_payment`, status, webhook, landing.
+- Tela nova é componente Livewire, não controller. Controller fica para o que não é componente: login do admin, pausa, `process_payment`, status, webhook, landing e a fatura.
 - `TenantPaymentController` não conhece Mercado Pago. Resolve a interface pelo método e delega a consistência ao `PaymentService`. Carrinho, preço e total saem de `CartService`, não do JSON.
 - `logout` não chama `session()->invalidate()`. Carrinho e o admin de outra loja sobrevivem.
 - A pausa inverte só `business_hours.paused`. Não regrave o bloco de horário neste controller: a tela de horários, se salvar em seguida com o valor antigo, já sobrescreve a pausa. Não "conserte" isso regravando o bloco inteiro aqui.
 - E-mail desconhecido e senha errada devolvem o mesmo erro no campo `email`.
-- Webhook de pagamento: a regra está em `Services`. Este controller autentica e traduz `WebhookResult` em HTTP. Não consulte a API do gateway daqui. O Zaptria não segue essa regra: confia no corpo depois da assinatura (seção acima).
+- Webhook de pagamento: a regra está em `Services`. Este controller autentica e traduz `WebhookResult` em HTTP. Não consulte a API do gateway daqui. O Zaptria não segue essa regra: confia no corpo depois da assinatura (`## Webhook do Zaptria`).
 
 ## Exemplo Real
 

@@ -1,46 +1,36 @@
 <div class="container py-4">
     <div class="row">
         <div class="col-12 col-md-3 mb-4">
-            <x-card>
-                <div class="vstack gap-2">
-                    <x-section-title>Minha Conta</x-section-title>
-                    <div class="list-group list-group-flush">
-                        <a href="{{ route('tenant.account', ['tenant' => $tenant->slug]) }}" class="list-group-item list-group-item-action active">
-                            <i class="fa-solid fa-home me-2"></i>
-                            Início
-                        </a>
-                        <a href="{{ route('tenant.account.profile', ['tenant' => $tenant->slug]) }}" class="list-group-item list-group-item-action">
-                            <i class="fa-solid fa-user me-2"></i>
-                            Meus Dados
-                        </a>
-                    </div>
-                </div>
-            </x-card>
+            @include('livewire.tenant.account.menu')
         </div>
 
         <div class="col-12 col-md-9">
             <div class="vstack gap-4">
-                <x-card>
-                    <div class="vstack gap-3">
-                        <x-page-header :title="'Olá, '.($customer->name ?: 'Cliente').'!'" subtitle="Bem-vindo à sua área do cliente." />
+                <x-page-header :title="'Olá, '.($customer->name ?: 'Cliente').'!'" subtitle="Bem-vindo à sua área do cliente.">
+                    <x-slot:actions>
+                        <x-btn variant="secondary" outline wire:click="logout">
+                            Sair
+                        </x-btn>
+                    </x-slot:actions>
+                </x-page-header>
 
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                <x-card muted>
-                                    <div class="vstack gap-2">
-                                        <x-section-title sub>Telefone</x-section-title>
-                                        <p class="mb-0">{{ $customer->phone }}</p>
-                                    </div>
-                                </x-card>
-                            </div>
-                            <div class="col-md-6">
-                                <x-card muted>
-                                    <div class="vstack gap-2">
-                                        <x-section-title sub>E-mail</x-section-title>
-                                        <p class="mb-0">{{ $customer->email ?: 'Não informado' }}</p>
-                                    </div>
-                                </x-card>
-                            </div>
+                <x-card>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <x-card muted>
+                                <div class="vstack gap-2">
+                                    <x-section-title sub>Telefone</x-section-title>
+                                    <p class="mb-0">{{ $customer->phone }}</p>
+                                </div>
+                            </x-card>
+                        </div>
+                        <div class="col-md-6">
+                            <x-card muted>
+                                <div class="vstack gap-2">
+                                    <x-section-title sub>E-mail</x-section-title>
+                                    <p class="mb-0">{{ $customer->email ?: 'Não informado' }}</p>
+                                </div>
+                            </x-card>
                         </div>
                     </div>
                 </x-card>
@@ -59,17 +49,24 @@
                             </x-slot:head>
 
                             @foreach($recentOrders as $order)
+                                @php
+                                    $orderUrl = route('tenant.account.orders.show', ['tenant' => $tenant->slug, 'orderId' => $order->id]);
+                                @endphp
                                 <tr>
                                     <td>
-                                        @if(is_string(data_get($order->meta, 'scheduling.option.label')) && $order->scheduled_on)
-                                            <div>{{ $order->scheduled_on->format('d/m/Y') }} {{ data_get($order->meta, 'scheduling.option.label') }}</div>
-                                        @endif
-                                        {{ $order->created_at->format('d/m/Y H:i') }}
+                                        <a href="{{ $orderUrl }}" class="text-reset text-decoration-none">
+                                            @if(is_string(data_get($order->meta, 'scheduling.option.label')) && $order->scheduled_on)
+                                                <div>{{ $order->scheduled_on->format('d/m/Y') }} {{ data_get($order->meta, 'scheduling.option.label') }}</div>
+                                            @endif
+                                            {{ $order->created_at->format('d/m/Y H:i') }}
+                                        </a>
                                     </td>
                                     <td>
-                                        <x-status-badge :status="$order->status" />
+                                        <a href="{{ $orderUrl }}" class="text-reset text-decoration-none">
+                                            <x-status-badge :status="$order->status" />
+                                        </a>
                                     </td>
-                                    <td>R$ {{ number_format($order->total_cents / 100, 2, ',', '.') }}</td>
+                                    <td><a href="{{ $orderUrl }}" class="text-reset text-decoration-none">R$ {{ number_format($order->total_cents / 100, 2, ',', '.') }}</a></td>
                                 </tr>
                             @endforeach
                         </x-data-table>

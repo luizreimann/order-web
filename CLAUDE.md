@@ -103,11 +103,11 @@ O HTTP ao Mercado Pago usa o client do Laravel (`Http::timeout(30)` em `MercadoP
 | `src/app/Contracts/` | Fronteira que o gateway implementa |
 | `src/app/Enums/` | Papel, método, os três status |
 | `src/app/Exceptions/` | Qual falha aborta o quê |
-| `src/app/Rules/` | Telefone e dinheiro de formulário |
+| `src/app/Rules/` | Telefone, documento e dinheiro de formulário |
 | `src/app/Policies/` | Quem pode |
 | `src/app/Auth/` | Guards `tenant_admin` e `customer` |
 | `src/app/Http/Middleware/` | `tenant`, cliente, admin, proxy |
-| `src/app/Http/Controllers/` | Checkout online, login do admin, pausa |
+| `src/app/Http/Controllers/` | Checkout online, login do admin, pausa, fatura do pedido |
 | `src/app/Livewire/Tenant/` | Vitrine, carrinho, checkout, conta |
 | `src/app/Livewire/Admin/` | Catálogo, clientes, pedidos |
 | `src/app/Livewire/Admin/Tenant/` | JSON de configuração da loja |

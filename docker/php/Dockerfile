@@ -10,16 +10,22 @@ RUN apk add --no-cache \
     libzip-dev \
     postgresql-dev \
     linux-headers \
+    libpng-dev \
+    libjpeg-turbo-dev \
+    libwebp-dev \
+    freetype-dev \
     $PHPIZE_DEPS
 
 RUN docker-php-ext-configure intl \
+ && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
  && docker-php-ext-install -j$(nproc) \
     intl \
     mbstring \
     pdo \
     pdo_pgsql \
     zip \
-    opcache
+    opcache \
+    gd
 
 RUN pecl install redis \
  && docker-php-ext-enable redis

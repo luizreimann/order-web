@@ -1,6 +1,6 @@
 # Services
 
-Cobre o fechamento do pedido (`CartService`, `OrderService`, `FulfillmentService`, `FulfillmentQuote`), o pagamento online (`PaymentService`, `PaymentWebhookProcessor`, `PaymentReconciler`, `PixExpiryEnforcer`), o login do cliente (`CustomerAuthService`, `CustomerLoginCodeService`), o aviso de status e a mensagem da ficha (`WhatsAppNotifier`), a janela, o calendário e a vaga de agendamento (`SchedulingService`) e o cupom (`CouponService`). O Mercado Pago em si está em `src/app/Gateways/CLAUDE.md`. A vitrine que chama o carrinho está em `src/app/Livewire/Tenant/CLAUDE.md`. `ZaptriaClient` é o único HTTP ao Zaptria, com timeout de 15 segundos; a credencial fica em `services.zaptria` e não entra em `tenants.settings`.
+Cobre o fechamento do pedido (`CartService`, `OrderService`, `FulfillmentService`, `FulfillmentQuote`), o pagamento online (`PaymentService`, `PaymentWebhookProcessor`, `PaymentReconciler`, `PixExpiryEnforcer`), o login do cliente (`CustomerAuthService`, `CustomerLoginCodeService`), o aviso de status e a mensagem da ficha (`WhatsAppNotifier`), a janela, o calendário e a vaga de agendamento (`SchedulingService`) e o cupom (`CouponService`). O Mercado Pago em si está em `src/app/Gateways/CLAUDE.md`. A vitrine que chama o carrinho está em `src/app/Livewire/Tenant/CLAUDE.md`. `ZaptriaClient` é o único HTTP ao Zaptria, com timeout de 15 segundos; a credencial fica em `services.zaptria` e não entra em `tenants.settings`. A fatura (`OrderInvoice`) imprime as colunas do pedido; não recalcula.
 
 Livewire e controller chamam estes serviços. Preço, taxa, mínimo, estoque e desconto não se decidem em propriedade pública de componente: o cliente edita esse estado.
 
@@ -62,7 +62,7 @@ O que não é inteiro conta como ausente. Fora de 0–365 entra no limite. `max_
 
 Fuso: `business_hours.timezone`, default `America/Sao_Paulo`, mesmo com o horário desligado. Timezone inválido cai no default. Hoje é o começo do dia nesse fuso.
 
-`timezone()` é público; o cupom só lê.
+`timezone()` é público; o cupom e a fatura só leem.
 
 `min_days_notice` null no produto usa `scheduling.min_days`. 0 substitui a loja. O carrinho fica com a maior. Primeira candidata = hoje + antecedência + 1 dia de calendário. Última = hoje + `scheduling.max_days`. A contagem não pula dia sem entrega nem folga. Candidata depois da última: `has_day` falso e `candidate` e `last` null. O retorno também traz `notice_days`.
 
@@ -186,11 +186,15 @@ Rota com tenant (`POST /webhooks/{gateway}/{tenantId}`) autentica o secret desse
 
 `login($tenant, $phone)` normaliza com `Phone::normalizeOrNull`. Inválido lança `InvalidArgumentException`. `firstOrCreateByPhone` acha ou cria (nome e e-mail vazios, `is_active` true). Grava `session_token` novo (`hash('sha256', Str::random(60).time())`) e `last_login_at`. Um segundo login invalida o cookie anterior. Não consulta `is_active`: cliente desativado ganha token novo e o guard recusa na hora.
 
-Cookie `customer_session_{tenantId}`, 90 dias, path `/`, httpOnly, SameSite `lax`. `Secure` segue `session.secure`; se for null, liga em produção ou em request já https. `logout($tenant, $token)` zera `session_token` daquela loja. Não há tela de sair: a revogação é esse método. Cookie de dispensar o popup: `login_popup_dismissed_{tenantId}`, 1 dia, mesmos atributos.
+Cookie `customer_session_{tenantId}`, 90 dias, path `/`, httpOnly, SameSite `lax`. `Secure` segue `session.secure`; se for null, liga em produção ou em request já https. `logout($tenant, $token)` zera `session_token` daquela loja. A tela de sair é o botão do `Index` da conta, que chama este método e enfileira `deleteCookie()`. Cookie de dispensar o popup: `login_popup_dismissed_{tenantId}`, 1 dia, mesmos atributos.
 
 `validateSessionToken` exige token, loja e `is_active`. O guard lê o cookie do request real e o tenant do `TenantContext`, não do snapshot. Memo só dentro do mesmo request, tenant e token. `forgetUser()` depois de login ou logout.
 
 `CustomerLoginCodeService` confere o código (HMAC-SHA256 com a `APP_KEY`, 10 minutos) e só no acerto chama `login`; pedir não cria cliente nem sessão, e o serviço não grava cookie. Sem remetente entra pelo `login` e avisa o responsável; falha temporária não entra.
+
+## Fatura
+
+`OrderInvoice` imprime as colunas do pedido e a loja como está. Não recalcula subtotal, desconto, taxa nem total, e não grava arquivo. O endereço da loja sai de `settings.address`, sem `TenantHelper::getFormattedAddress`. A logo entra pelos bytes do disco `public`, sem HTTP.
 
 ## Como Usar
 
@@ -208,6 +212,7 @@ Cookie `customer_session_{tenantId}`, 90 dias, path `/`, httpOnly, SameSite `lax
 - A mensagem escrita na ficha sai do mesmo notifier, `sender=tenant`, `purpose=generic`, sem o interruptor de status, e falha não muda o pedido; o lock é do pedido só enquanto o HTTP daquele clique corre.
 - O toast de pausa diz que os pedidos pararam. `TenantHelper::isOpen()` não recusa pedido. Não faça este serviço recusar checkout para combinar com o toast: isso é dívida de texto, não regra de venda.
 - Comando `payments:reconcile` é a casca do `PaymentReconciler`. A regra nova entra no serviço, não no comando.
+- Fatura: `OrderInvoice` imprime as colunas gravadas. Não recalcula subtotal, desconto, taxa nem total. A logo entra pelos bytes do disco `public`, sem HTTP.
 - `CouponService::generateCode` sorteia o código e não grava. `quote` desconta o preço de venda vezes a quantidade, no preço original: porcentagem `intdiv(elegível * percent_bps + 5000, 10000)`; fixo uma vez, no máximo o elegível. Listas vazias aceitam todos; uma lista restringe; as duas entram em ou. A soma não passa do subtotal e o excedente sai do último — desconto zero que não zera entrega ainda maior que zero não entra, e os anteriores ficam. Uso individual recusa o segundo e mantém o primeiro. Frete grátis zera a taxa só na entrega com taxa maior que zero. Rascunho, dia já passado no fuso da loja, gasto fora do mínimo ou do máximo no subtotal sem taxa e antes do cupom, item em oferta no carrinho, telefone fora da lista ou ausente quando há lista ou limite por cliente, e uso já no limite recusam; as contagens chegam prontas em `quote` (`uses` e `phone`, por id do cupom) e esta cotação não trava o banco.
 
 ## Exemplo Real
@@ -225,6 +230,7 @@ Cookie `customer_session_{tenantId}`, 90 dias, path `/`, httpOnly, SameSite `lax
 > - `src/app/Services/CustomerAuthService.php` — emissão do cookie.
 > - `src/app/Services/CustomerLoginCodeService.php` — código de login; pedir não cria cliente.
 > - `src/app/Services/WhatsAppNotifier.php` — aviso de status depois do commit, `sender=tenant`; a mensagem da ficha sai daqui, `purpose=generic`, sem o interruptor.
+> - `src/app/Services/OrderInvoice.php` — fatura: imprime as colunas, não recalcula.
 
 ## Manutenção deste arquivo
 

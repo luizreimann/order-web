@@ -8,6 +8,7 @@ import qrcode from 'qrcode';
 import './admin/index';
 import './schedule-calendar';
 import './phone-mask';
+import './document-mask';
 
 // Os scripts inline de init (reordenação) das views admin usam o global `Sortable`.
 window.Sortable = Sortable;

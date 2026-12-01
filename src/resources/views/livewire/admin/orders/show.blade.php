@@ -5,6 +5,10 @@
                    :href="route('tenant.admin.orders.index', ['tenant' => $tenant->slug])">
                 Voltar
             </x-btn>
+            <x-btn variant="secondary" outline
+                   :href="route('tenant.admin.orders.invoice', ['tenant' => $tenant->slug, 'orderId' => $order->id])">
+                Baixar fatura
+            </x-btn>
         </x-slot:actions>
     </x-page-header>
 

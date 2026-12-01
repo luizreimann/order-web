@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\OrderInvoiceController;
 use App\Http\Controllers\PaymentWebhookController;
 use App\Http\Controllers\PlatformLandingController;
 use App\Http\Controllers\TenantAdminAuthController;
@@ -32,6 +33,8 @@ use App\Livewire\Admin\Tenant\SocialLinks as AdminTenantSocialLinks;
 use App\Livewire\Admin\Tenant\StoreInfo as AdminTenantStoreInfo;
 use App\Livewire\Admin\Tenant\WhatsAppSettings as AdminTenantWhatsAppSettings;
 use App\Livewire\Tenant\Account\Index as TenantAccountIndex;
+use App\Livewire\Tenant\Account\Orders as TenantAccountOrders;
+use App\Livewire\Tenant\Account\OrderShow as TenantAccountOrderShow;
 use App\Livewire\Tenant\Account\Profile as TenantAccountProfile;
 use App\Livewire\Tenant\Cart as TenantCart;
 use App\Livewire\Tenant\CategoryShow as TenantCategoryShow;
@@ -90,6 +93,16 @@ Route::prefix('{tenant:slug}')
 
             Route::get('/conta/perfil', TenantAccountProfile::class)
                 ->name('tenant.account.profile');
+
+            Route::get('/conta/pedidos', TenantAccountOrders::class)
+                ->name('tenant.account.orders');
+
+            Route::get('/conta/pedidos/{orderId}', TenantAccountOrderShow::class)
+                ->name('tenant.account.orders.show');
+
+            // `{orderId}` não consome a barra: a lista e a ficha continuam casando.
+            Route::get('/conta/pedidos/{orderId}/fatura', [OrderInvoiceController::class, 'customer'])
+                ->name('tenant.account.orders.invoice');
         });
 
         Route::get('/admin/login', [TenantAdminAuthController::class, 'showLogin'])
@@ -152,6 +165,9 @@ Route::prefix('{tenant:slug}')
 
                 Route::get('/pedidos/{orderId}', AdminOrdersShow::class)
                     ->name('tenant.admin.orders.show');
+
+                Route::get('/pedidos/{orderId}/fatura', [OrderInvoiceController::class, 'admin'])
+                    ->name('tenant.admin.orders.invoice');
 
                 // Clientes
                 Route::get('/clientes', AdminCustomersIndex::class)
