@@ -65,7 +65,7 @@ class CustomerLogoutTest extends TestCase
         ]);
     }
 
-    public function test_the_account_puts_the_greeting_and_outline_logout_at_the_top_of_the_content(): void
+    public function test_the_account_puts_the_greeting_at_the_top_and_logout_in_the_menu(): void
     {
         $order = Order::factory()->create([
             'tenant_id' => $this->tenantA->id,
@@ -92,15 +92,13 @@ class CustomerLogoutTest extends TestCase
             trim($this->element($xpath, './div[contains(@class, "text-muted")]', $title)->textContent)
         );
 
-        $button = $this->withAttribute($xpath, 'wire:click', 'logout', $header);
-        $this->assertCount(1, $button);
-        $this->assertSame('button', strtolower($button[0]->tagName));
-        $this->assertSame('Sair', trim($button[0]->textContent));
-        $this->assertContains('btn-outline-secondary', preg_split('/\s+/', $button[0]->getAttribute('class')) ?: []);
-        $this->assertFalse($button[0]->hasAttribute('href'));
+        $this->assertSame([], $this->withAttribute($xpath, 'wire:click', 'logout', $header));
 
         $logout = $this->withAttribute($xpath, 'wire:click', 'logout');
         $this->assertCount(1, $logout);
+        $this->assertSame('button', strtolower($logout[0]->tagName));
+        $this->assertSame('Sair', trim($logout[0]->textContent));
+        $this->assertFalse($logout[0]->hasAttribute('href'));
         foreach ($xpath->query('//a') ?: [] as $link) {
             $this->assertNotSame('Sair', trim($link->textContent));
         }
@@ -150,7 +148,7 @@ class CustomerLogoutTest extends TestCase
         $this->assertFalse($this->insideCard($fallback));
     }
 
-    public function test_store_header_profile_and_home_do_not_show_logout(): void
+    public function test_store_header_and_home_do_not_show_logout(): void
     {
         $conta = [];
         foreach (app('router')->getRoutes()->getRoutes() as $route) {
@@ -173,8 +171,6 @@ class CustomerLogoutTest extends TestCase
         foreach ([
             $this->get('/tenant-a')->assertOk()->getContent(),
             $this->withCredentials()->withCookie($this->cookieName($this->tenantA), $this->token)->get('/tenant-a')->assertOk()->getContent(),
-            $this->get('/tenant-a/conta/perfil')->assertOk()->getContent(),
-            $this->get('/tenant-a/conta/pedidos')->assertOk()->getContent(),
         ] as $html) {
             $this->assertStringNotContainsString('Sair', $html);
             $this->assertStringNotContainsString('wire:click="logout"', $html);

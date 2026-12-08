@@ -180,4 +180,17 @@ class CheckoutPixModalMarkupTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/window\.bootstrap\b/', $source);
         $this->assertDoesNotMatchRegularExpression('/\bnew\s+bootstrap\./', $source);
     }
+
+    public function test_pix_ids_the_brick_the_card_ignore_and_the_post_script_stay_in_this_view(): void
+    {
+        $source = (string) file_get_contents(resource_path('views/livewire/tenant/checkout.blade.php'));
+
+        foreach (['pixModal', 'pixNotice', 'pixModalBody', 'pixModalFooter', 'pixNoticeText', 'paymentBrick_container'] as $id) {
+            $this->assertStringContainsString('id="'.$id.'"', $source);
+        }
+
+        $this->assertMatchesRegularExpression('/<div wire:ignore>\s*<div id="cardBrickHint"[\s\S]*?<div id="paymentBrick_container"><\/div>/', $source);
+        $this->assertMatchesRegularExpression('/<form id="pagarmeCardForm"[^>]*wire:ignore/', $source);
+        $this->assertMatchesRegularExpression("/@push\\('scripts'\\)\\s*<script>\\s*\\(function \\(\\) \\{\\s*const PROCESS_URL =/", $source);
+    }
 }

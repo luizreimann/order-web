@@ -1,11 +1,16 @@
-<div class="vstack gap-3">
-    <x-page-header title="Agendamento" subtitle="Dia e horário da encomenda. A mesma lista vale para entrega e retirada." />
-
-    @if (session('status'))
-        <div class="alert alert-success mb-0">{{ session('status') }}</div>
-    @endif
-
-    <form wire:submit.prevent="save" class="vstack gap-3">
+{{-- A barra some quando o formulário está igual ao que a página abriu. Um roundtrip
+     (adicionar horário, folga) já atualiza o snapshot, mas o save() ainda não gravou:
+     a base só troca no toast de sucesso. O wire:ignore.self impede o morph de
+     repor o display:none do HTML. --}}
+<form wire:submit.prevent="save" class="vstack gap-3 pb-5"
+      x-data="{ saveBase: null }"
+      x-on:admin-toast.window="if (($event.detail.message || '') === 'Agendamento salvo com sucesso!') saveBase = null">
+    <x-page-header title="Agendamento" subtitle="Grava o dia e o horário da encomenda, na entrega e na retirada." sticky>
+        <x-slot:actions style="display: none !important" wire:ignore.self
+                        x-effect="const now = JSON.stringify([$wire.enabled, $wire.min_days, $wire.max_days, $wire.weekdays, $wire.off_days]); if (saveBase === null) saveBase = now; $el.style.setProperty('display', now === saveBase ? 'none' : 'flex', 'important')">
+            <x-btn type="submit" loading="save">Salvar</x-btn>
+        </x-slot:actions>
+    </x-page-header>
         <x-card>
             <div class="vstack gap-3">
                 <x-form-check switch name="enabled" label="Aceitar encomenda com dia e horário"
@@ -123,23 +128,23 @@
 
                 <div class="schedule-calendar" data-schedule-off-day aria-label="Calendário de folgas"></div>
 
-                <ul class="list-unstyled vstack gap-2 mb-0">
-                    @forelse ($off_days as $date)
-                        <li class="d-flex align-items-center justify-content-between gap-2" wire:key="off-{{ $date }}">
-                            <span>{{ substr($date, 8, 2) }}/{{ substr($date, 5, 2) }}/{{ substr($date, 0, 4) }}</span>
-                            <x-btn variant="danger" outline size="sm" wire:click="removeOffDay('{{ $date }}')">
-                                Tirar
-                            </x-btn>
-                        </li>
-                    @empty
-                        <li class="text-body-secondary">Nenhuma folga.</li>
-                    @endforelse
-                </ul>
+                @if (count($off_days) === 0)
+                    <x-empty-state message="Nenhuma folga.">
+                        Escolha um dia no calendário.
+                    </x-empty-state>
+                @else
+                    <ul class="list-unstyled vstack gap-2 mb-0">
+                        @foreach ($off_days as $date)
+                            <li class="d-flex align-items-center justify-content-between gap-2" wire:key="off-{{ $date }}">
+                                <span>{{ substr($date, 8, 2) }}/{{ substr($date, 5, 2) }}/{{ substr($date, 0, 4) }}</span>
+                                <x-btn variant="danger" outline size="sm" wire:click="removeOffDay('{{ $date }}')">
+                                    Tirar
+                                </x-btn>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
             </div>
         </x-card>
 
-        <div>
-            <x-btn type="submit" loading="save">Salvar</x-btn>
-        </div>
-    </form>
-</div>
+</form>

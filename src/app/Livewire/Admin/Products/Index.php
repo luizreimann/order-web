@@ -44,6 +44,8 @@ class Index extends Component
 
         $product->is_active = ! $product->is_active;
         $product->save();
+
+        session()->flash('status', $product->is_active ? 'Produto ativado.' : 'Produto desativado.');
     }
 
     public function delete(string $productId): void
@@ -56,6 +58,8 @@ class Index extends Component
         $this->authorize('delete', $product);
 
         $product->delete();
+
+        session()->flash('status', 'Produto excluído.');
     }
 
     protected function authorizeView(): void

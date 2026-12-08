@@ -53,24 +53,24 @@ class AdminNavigationTest extends TestCase
             ['Cupons', 'tenant.admin.coupons.index', 'fa-solid fa-ticket', 'manageCatalog'],
             ['Informações', 'tenant.admin.store-info', 'fa-solid fa-circle-info', null],
             ['Aparência', 'tenant.admin.customization', 'fa-solid fa-palette', null],
-            ['Contato', 'tenant.admin.contact', 'fa-solid fa-phone', null],
-            ['WhatsApp', 'tenant.admin.whatsapp', 'fa-brands fa-whatsapp', null],
             ['Endereço', 'tenant.admin.address', 'fa-solid fa-location-dot', null],
             ['Horários', 'tenant.admin.business-hours', 'fa-solid fa-clock', null],
+            ['SEO', 'tenant.admin.seo', 'fa-solid fa-magnifying-glass', null],
+            ['URL/Slug', 'tenant.admin.settings', 'fa-solid fa-link', 'updateSlug'],
+            ['Contato', 'tenant.admin.contact', 'fa-solid fa-phone', null],
+            ['WhatsApp', 'tenant.admin.whatsapp', 'fa-brands fa-whatsapp', null],
             ['Redes Sociais', 'tenant.admin.social-links', 'fa-solid fa-share-nodes', null],
             ['Entrega', 'tenant.admin.delivery', 'fa-solid fa-truck', null],
             ['Agendamento', 'tenant.admin.scheduling', 'fa-solid fa-calendar-days', null],
             ['Pagamentos', 'tenant.admin.payment-settings', 'fa-solid fa-credit-card', 'managePaymentMethods'],
-            ['SEO', 'tenant.admin.seo', 'fa-solid fa-magnifying-glass', null],
-            ['URL/Slug', 'tenant.admin.settings', 'fa-solid fa-link', 'updateSlug'],
         ], $this->flatten(AdminNavigation::definition()));
 
         $this->assertSame(
-            ['Dashboard', 'Operação', 'Catálogo', 'Configurações'],
+            ['Dashboard', 'Operação', 'Catálogo', 'Loja', 'Contato', 'Entrega', 'Pagamentos'],
             array_map(fn ($e) => $e->label, AdminNavigation::definition()),
         );
         $this->assertSame(
-            ['Operacao', 'Catalogo', 'Config'],
+            ['Operacao', 'Catalogo', 'Loja', 'Contato', 'Entrega', 'Pagamentos'],
             array_values(array_map(fn ($e) => $e->key, array_filter(AdminNavigation::definition(), fn ($e) => $e instanceof AdminNavSection))),
         );
     }
@@ -95,11 +95,13 @@ class AdminNavigationTest extends TestCase
         }
     }
 
-    public function test_dashboard_is_the_only_item_followed_by_a_divider(): void
+    public function test_no_item_carries_a_divider_flag(): void
     {
-        $withDivider = array_filter(AdminNavigation::definition(), fn ($e) => $e instanceof AdminNavItem && $e->dividerAfter);
-
-        $this->assertSame(['Dashboard'], array_values(array_map(fn ($e) => $e->label, $withDivider)));
+        foreach (AdminNavigation::definition() as $entry) {
+            foreach ($entry instanceof AdminNavSection ? $entry->items : [$entry] as $item) {
+                $this->assertFalse($item->dividerAfter, $item->label);
+            }
+        }
     }
 
     public function test_item_url_uses_the_tenant_slug(): void
@@ -126,7 +128,7 @@ class AdminNavigationTest extends TestCase
 
     public function test_section_is_active_when_any_of_its_items_is(): void
     {
-        $section = collect(AdminNavigation::definition())->first(fn ($e) => $e instanceof AdminNavSection && $e->key === 'Config');
+        $section = collect(AdminNavigation::definition())->first(fn ($e) => $e instanceof AdminNavSection && $e->key === 'Loja');
 
         $on = Request::create('/loja-x/admin/seo');
         $on->setRouteResolver(fn () => Route::getRoutes()->getByName('tenant.admin.seo'));
@@ -148,6 +150,18 @@ class AdminNavigationTest extends TestCase
         $this->assertContains('SEO', $labels);
         $this->assertContains('Cupons', $labels);
         $this->assertCount(17, $labels);
+    }
+
+    public function test_visible_for_hides_coupons_without_catalog_permission_and_keeps_the_group(): void
+    {
+        $this->denyAbilities(['manageCatalog']);
+
+        $labels = array_column($this->flatten((new AdminNavigation)->visibleFor($this->tenant())), 0);
+
+        $this->assertNotContains('Cupons', $labels);
+        $this->assertContains('Produtos', $labels);
+        $this->assertContains('Pagamentos', $labels);
+        $this->assertCount(18, $labels);
     }
 
     public function test_visible_for_shows_everything_when_allowed(): void

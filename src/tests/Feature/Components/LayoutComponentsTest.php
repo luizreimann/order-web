@@ -13,11 +13,11 @@ class LayoutComponentsTest extends TestCase
 {
     use RendersComponents;
 
-    public function test_card_default_has_card_shadow_sm_and_card_body(): void
+    public function test_card_default_has_card_class_and_card_body(): void
     {
         $html = $this->render('<x-card>Conteúdo</x-card>');
 
-        $this->assertSame('card shadow-sm', $this->first($html, '/html/body/div')->getAttribute('class'));
+        $this->assertSame('card', $this->first($html, '/html/body/div')->getAttribute('class'));
         $this->assertSame('Conteúdo', trim($this->first($html, '//div[@class="card-body"]')->textContent));
         $this->assertSame(0, $this->countNodes($html, '//*[contains(@class,"card-header") or contains(@class,"card-footer")]'));
     }
@@ -42,7 +42,7 @@ class LayoutComponentsTest extends TestCase
         $html = $this->render('<x-card flush muted full><div class="table-responsive">T</div></x-card>');
 
         $card = $this->first($html, '/html/body/div');
-        $this->assertEqualsCanonicalizing(['card', 'shadow-sm', 'bg-body-tertiary', 'h-100'], $this->classes($card));
+        $this->assertEqualsCanonicalizing(['card', 'bg-body-tertiary', 'h-100'], $this->classes($card));
         $this->assertSame(0, $this->countNodes($html, '//*[contains(@class,"card-body")]'));
         $this->assertSame(1, $this->countNodes($html, '/html/body/div/div[@class="table-responsive"]'));
     }
@@ -54,7 +54,7 @@ class LayoutComponentsTest extends TestCase
         $card = $this->first($html, '/html/body/div');
         $this->assertSame('k', $card->getAttribute('wire:key'));
         $this->assertSame('c', $card->getAttribute('id'));
-        $this->assertDoesNotMatchRegularExpression('/\b[mp]?[mtbsexy]-\d|\bm[tbsexy]?-(auto|\d)/', implode(' ', array_diff($this->classes($card), ['card', 'shadow-sm'])));
+        $this->assertDoesNotMatchRegularExpression('/\b[mp]?[mtbsexy]-\d|\bm[tbsexy]?-(auto|\d)/', implode(' ', array_diff($this->classes($card), ['card'])));
     }
 
     public function test_no_layout_component_emits_an_outer_margin_class(): void
@@ -94,16 +94,23 @@ class LayoutComponentsTest extends TestCase
             BLADE);
 
         $root = $this->first($html, '/html/body/div');
-        foreach (['d-flex', 'align-items-center', 'justify-content-between'] as $c) {
+        foreach (['d-flex', 'flex-column', 'flex-lg-row', 'align-items-center', 'justify-content-between'] as $c) {
             $this->assertContains($c, $this->classes($root));
         }
         $h1 = $this->first($html, '//h1');
         $this->assertSame('h4 mb-0', $h1->getAttribute('class'));
         $this->assertSame('Produtos', trim($h1->textContent));
         $this->assertSame('Gerencie o catálogo.', trim($this->first($html, '//div[@class="text-muted small"]')->textContent));
-        // ações: último filho do cabeçalho
+        // ações: último filho do cabeçalho; abaixo de lg elas empilham e o primário fica cheio
+        $actions = $this->first($html, '/html/body/div/div[last()]');
+        foreach (['flex-column', 'flex-lg-row', 'align-items-stretch'] as $c) {
+            $this->assertContains($c, $this->classes($actions));
+        }
+        $this->assertNotContains('fixed-bottom', $this->classes($actions));
+        $this->assertNotContains('admin-save-bar', $this->classes($actions));
         $this->assertSame(1, $this->countNodes($html, '/html/body/div/div[last()]//a[contains(@class,"btn-primary")]'));
         $this->assertSame(1, $this->countNodes($html, '//h1'));
+        $this->assertSame(0, $this->countNodes($html, '//nav[@aria-label="Caminho"]'));
     }
 
     public function test_page_header_without_subtitle_and_actions(): void
@@ -112,6 +119,99 @@ class LayoutComponentsTest extends TestCase
 
         $this->assertSame(0, $this->countNodes($html, '//*[contains(@class,"text-muted")]'));
         $this->assertSame(1, $this->countNodes($html, '/html/body/div/div'));
+        $this->assertSame(0, $this->countNodes($html, '//nav[@aria-label="Caminho"]'));
+        $this->assertSame(0, $this->countNodes($html, '//*[contains(@class,"breadcrumb")]'));
+        $this->assertSame(0, $this->countNodes($html, '//*[contains(@class,"fixed-bottom")]'));
+    }
+
+    public function test_page_header_renders_the_breadcrumb_above_the_h1_only_when_passed(): void
+    {
+        $html = $this->render(<<<'BLADE'
+            <x-page-header title="Editar produto" subtitle="Loja">
+                <x-slot:breadcrumb>
+                    <li class="breadcrumb-item"><a href="/produtos">Produtos</a></li>
+                    <li class="breadcrumb-item active" aria-current="page">Bolo</li>
+                </x-slot:breadcrumb>
+            </x-page-header>
+            BLADE);
+
+        $this->assertSame(1, $this->countNodes($html, '//h1'));
+        $this->assertSame('Editar produto', trim($this->first($html, '//nav[@aria-label="Caminho"]/following-sibling::h1')->textContent));
+        $this->assertSame('Produtos', trim($this->first($html, '//ol[contains(@class,"breadcrumb")]/li[1]/a')->textContent));
+        $this->assertSame('/produtos', $this->first($html, '//ol[contains(@class,"breadcrumb")]/li[1]/a')->getAttribute('href'));
+        $this->assertSame('Bolo', trim($this->first($html, '//ol[contains(@class,"breadcrumb")]/li[2]')->textContent));
+        $this->assertSame(0, $this->countNodes($html, '//*[contains(@class,"fixed-bottom")]'));
+
+        $plain = $this->render('<x-page-header title="Só título" />');
+        $this->assertSame(0, $this->countNodes($plain, '//nav[@aria-label="Caminho"]'));
+        $this->assertSame(0, $this->countNodes($plain, '//*[contains(@class,"breadcrumb")]'));
+    }
+
+    public function test_page_header_stacks_below_lg_and_sticks_the_actions_only_when_marked(): void
+    {
+        $html = $this->render(<<<'BLADE'
+            <x-page-header title="Produtos">
+                <x-slot:actions>
+                    <x-btn variant="secondary" outline href="/voltar">Voltar</x-btn>
+                    <x-btn href="/novo">Novo produto</x-btn>
+                </x-slot:actions>
+            </x-page-header>
+            BLADE);
+
+        $root = $this->first($html, '/html/body/div');
+        foreach (['flex-column', 'flex-lg-row'] as $c) {
+            $this->assertContains($c, $this->classes($root));
+        }
+        $actions = $this->first($html, '/html/body/div/div[last()]');
+        foreach (['flex-column', 'flex-lg-row', 'align-items-stretch'] as $c) {
+            $this->assertContains($c, $this->classes($actions));
+        }
+        $this->assertNotContains('fixed-bottom', $this->classes($actions));
+        $this->assertNotContains('admin-save-bar', $this->classes($actions));
+        $this->assertSame(1, $this->countNodes($html, '/html/body/div/div[last()]/*[1][contains(@class,"btn-outline-secondary")]'));
+        $this->assertSame(1, $this->countNodes($html, '/html/body/div/div[last()]/*[last()][contains(@class,"btn-primary")]'));
+        $this->assertSame(1, $this->countNodes($html, '//h1'));
+
+        $sticky = $this->render(<<<'BLADE'
+            <x-page-header title="Editar produto" sticky>
+                <x-slot:actions>
+                    <x-btn variant="secondary" outline href="/voltar">Voltar</x-btn>
+                    <x-btn type="submit">Salvar</x-btn>
+                </x-slot:actions>
+            </x-page-header>
+            BLADE);
+
+        $bar = $this->first($sticky, '/html/body/div/div[last()]');
+        foreach (['fixed-bottom', 'admin-save-bar', 'bg-body', 'border-top'] as $c) {
+            $this->assertContains($c, $this->classes($bar));
+        }
+        $this->assertSame(1, $this->countNodes($sticky, '//*[contains(@class,"fixed-bottom")]'));
+        $this->assertSame(1, $this->countNodes($sticky, '//*[contains(@class,"admin-save-bar")]'));
+        $this->assertSame(1, $this->countNodes($sticky, '/html/body/div/div[last()]/*[last()][contains(@class,"btn-primary")]'));
+        $this->assertSame(1, $this->countNodes($sticky, '//h1'));
+
+        $markedWithoutActions = $this->render('<x-page-header title="Só título" sticky />');
+        $this->assertSame(0, $this->countNodes($markedWithoutActions, '//*[contains(@class,"fixed-bottom")]'));
+    }
+
+    public function test_page_header_sticky_bar_forwards_the_action_slot_attributes(): void
+    {
+        $html = $this->render(<<<'BLADE'
+            <x-page-header title="Agendamento" sticky>
+                <x-slot:actions style="display: none !important" wire:ignore.self="true">
+                    <x-btn type="submit">Salvar</x-btn>
+                </x-slot:actions>
+            </x-page-header>
+            BLADE);
+
+        $bar = $this->first($html, '//*[contains(@class,"fixed-bottom")]');
+        foreach (['fixed-bottom', 'admin-save-bar', 'bg-body', 'border-top', 'd-flex'] as $class) {
+            $this->assertContains($class, $this->classes($bar));
+        }
+        $this->assertStringContainsString('display: none', $bar->getAttribute('style'));
+        $this->assertTrue($bar->hasAttribute('wire:ignore.self'));
+        $this->assertSame(1, $this->countNodes($html, '//*[contains(@class,"fixed-bottom")]//button[@type="submit"][normalize-space()="Salvar"]'));
+        $this->assertSame(1, $this->countNodes($html, '//h1'));
     }
 
     public function test_section_title_is_h2_h6_fw_semibold_without_border(): void

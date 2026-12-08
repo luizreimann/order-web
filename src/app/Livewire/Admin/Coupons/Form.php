@@ -139,6 +139,7 @@ class Form extends Component
 
         $this->couponModel = null;
 
+        session()->flash('status', 'Cupom excluído.');
         $this->redirectRoute('tenant.admin.coupons.index', ['tenant' => $this->tenant->slug]);
     }
 

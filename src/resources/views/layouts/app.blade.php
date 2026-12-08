@@ -39,6 +39,8 @@
     @endif
 
     @livewireScripts
+    <x-request-loader />
+    <x-confirm-modal />
     @stack('scripts')
 </body>
 </html>

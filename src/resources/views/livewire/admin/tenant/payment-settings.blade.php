@@ -1,5 +1,46 @@
-<div class="vstack gap-3">
-    <x-page-header title="Configurações de Pagamento" subtitle="Gerencie métodos de pagamento e integrações" />
+{{-- A barra some quando o formulário da aba está igual ao que a página abriu.
+     Reordenar método é roundtrip e ainda não passou pelo save. O toast de cada
+     gravação troca só a base daquela ação. Segredo fica no Alpine: texto nele
+     também é mudança. O wire:ignore.self impede o morph de repor o display:none. --}}
+<div class="vstack gap-3 pb-5"
+     x-data="{
+        mpAccessToken: '',
+        mpWebhookSecret: '',
+        pagarmeSecretKey: '',
+        pagarmeWebhookPassword: '',
+        saveBase: { methods: null, mp: null, pagarme: null }
+     }"
+     x-on:admin-toast.window="
+        const message = ($event.detail && $event.detail.message) || '';
+        if (message === 'Métodos de pagamento salvos!') saveBase.methods = null;
+        if (message === 'Integrações salvas!') saveBase.mp = null;
+        if (message === 'Credenciais do Pagar.me salvas!') saveBase.pagarme = null;
+     ">
+    <x-page-header title="Configurações de Pagamento" subtitle="Grava as formas de pagamento e as credenciais." sticky>
+        @if ($activeTab === 'methods')
+            <x-slot:actions style="display: none !important" wire:ignore.self
+                            x-effect="const now = JSON.stringify($wire.payment_methods); if (saveBase.methods === null) saveBase.methods = now; $el.style.setProperty('display', now === saveBase.methods ? 'none' : 'flex', 'important')">
+                <x-btn type="submit" form="payment-methods" loading="saveMethods">
+                    <x-slot:icon><i class="fa-solid fa-save"></i></x-slot:icon>
+                    Salvar Métodos
+                </x-btn>
+            </x-slot:actions>
+        @elseif ($activeTab === 'integrations')
+            @can('manageIntegrations', $tenant)
+                <x-slot:actions style="display: none !important" wire:ignore.self
+                                x-effect="const mpNow = JSON.stringify([$wire.mp_public_key, mpAccessToken, mpWebhookSecret]); const pgNow = JSON.stringify([$wire.pagarme_public_key, pagarmeSecretKey, pagarmeWebhookPassword]); if (saveBase.mp === null) saveBase.mp = mpNow; if (saveBase.pagarme === null) saveBase.pagarme = pgNow; const mp = mpNow !== saveBase.mp; const pg = pgNow !== saveBase.pagarme; $el.style.setProperty('display', (mp || pg) ? 'flex' : 'none', 'important'); $el.querySelector('[data-save=mp]').style.setProperty('display', mp ? 'inline-block' : 'none', 'important'); $el.querySelector('[data-save=pagarme]').style.setProperty('display', pg ? 'inline-block' : 'none', 'important')">
+                    <x-btn type="submit" form="mp-credentials" loading="saveIntegrations" data-save="mp">
+                        <x-slot:icon><i class="fa-solid fa-save"></i></x-slot:icon>
+                        Salvar Credenciais
+                    </x-btn>
+                    <x-btn type="submit" form="pagarme-credentials" loading="savePagarmeIntegrations" data-save="pagarme">
+                        <x-slot:icon><i class="fa-solid fa-save"></i></x-slot:icon>
+                        Salvar Credenciais
+                    </x-btn>
+                </x-slot:actions>
+            @endcan
+        @endif
+    </x-page-header>
 
     @push('scripts')
     <script>
@@ -54,13 +95,7 @@
 
     @if($activeTab === 'methods')
         <x-card>
-            @if (session('status_methods'))
-                <div class="alert alert-success">
-                    {{ session('status_methods') }}
-                </div>
-            @endif
-
-            <form wire:submit.prevent="saveMethods" class="vstack gap-3">
+            <form id="payment-methods" wire:submit.prevent="saveMethods" class="vstack gap-3">
                 {{-- Uma lista só. O contêiner do SortableJS é `tbody[data-sortable]` e
                      <x-data-table> não aceita atributos no <tbody>. --}}
                 <div class="table-responsive">
@@ -94,18 +129,14 @@
                                     <x-form-check type="radio" name="preview_method_{{ $loop->index }}" :label="$method['label']" :validates="false" disabled />
                                 </div>
                             @empty
-                                <div class="text-muted small">Nenhum método habilitado</div>
+                                <x-empty-state message="Nenhum método habilitado">
+                                    Habilite um método na lista.
+                                </x-empty-state>
                             @endforelse
                         </div>
                     </div>
                 </x-card>
 
-                <div>
-                    <x-btn type="submit" loading="saveMethods">
-                        <x-slot:icon><i class="fa-solid fa-save"></i></x-slot:icon>
-                        Salvar Métodos
-                    </x-btn>
-                </div>
             </form>
         </x-card>
     @endif
@@ -113,17 +144,11 @@
     @if($activeTab === 'integrations')
     @can('manageIntegrations', $tenant)
         <x-card>
-            @if (session('status_integrations'))
-                <div class="alert alert-success">
-                    {{ session('status_integrations') }}
-                </div>
-            @endif
-
             {{-- ARC-006: segredos write-only. Os valores digitados ficam só no estado local do Alpine e
                  viajam como PARÂMETRO da action (nunca em propriedade pública/snapshot do Livewire).
                  Os inputs de segredo usam `x-model` (atributo comum que o <x-form-field> repassa ao <input>);
                  NÃO usar `wire:model` neles. --}}
-            <form x-data="{ mpAccessToken: '', mpWebhookSecret: '' }"
+            <form id="mp-credentials"
                   x-on:submit.prevent="$wire.saveIntegrations(mpAccessToken, mpWebhookSecret).then(() => { mpAccessToken = ''; mpWebhookSecret = ''; })"
                   class="vstack gap-3">
                 {{-- Badges com ícone e `danger` (falha de conexão) não cabem em <x-status-badge>. --}}
@@ -199,10 +224,6 @@
                 @endif
 
                 <div class="d-flex gap-2">
-                    <x-btn type="submit" loading="saveIntegrations">
-                        <x-slot:icon><i class="fa-solid fa-save"></i></x-slot:icon>
-                        Salvar Credenciais
-                    </x-btn>
                     <x-btn variant="secondary" outline x-on:click="$wire.testMercadoPagoConnection(mpAccessToken)">
                         <x-slot:icon><i class="fa-solid fa-plug"></i></x-slot:icon>
                         Testar Conexão
@@ -245,13 +266,7 @@
         </x-card>
 
         <x-card>
-            @if (session('status_pagarme'))
-                <div class="alert alert-success">
-                    {{ session('status_pagarme') }}
-                </div>
-            @endif
-
-            <form x-data="{ pagarmeSecretKey: '', pagarmeWebhookPassword: '' }"
+            <form id="pagarme-credentials"
                   x-on:submit.prevent="$wire.savePagarmeIntegrations(pagarmeSecretKey, pagarmeWebhookPassword).then(() => { pagarmeSecretKey = ''; pagarmeWebhookPassword = ''; })"
                   class="vstack gap-3">
                 <div class="d-flex align-items-center gap-2">
@@ -318,10 +333,6 @@
                 </div>
 
                 <div class="d-flex gap-2">
-                    <x-btn type="submit" loading="savePagarmeIntegrations">
-                        <x-slot:icon><i class="fa-solid fa-save"></i></x-slot:icon>
-                        Salvar Credenciais
-                    </x-btn>
                     <x-btn variant="secondary" outline x-on:click="$wire.testPagarmeConnection(pagarmeSecretKey)">
                         <x-slot:icon><i class="fa-solid fa-plug"></i></x-slot:icon>
                         Testar Conexão

@@ -125,6 +125,20 @@ class CustomerLoginPopupTest extends TestCase
         $this->assertStringNotContainsString($digits, $component->html());
     }
 
+    public function test_opening_from_the_account_button_shows_the_popup_after_dismiss(): void
+    {
+        $name = app(CustomerAuthService::class)->getDismissCookieName($this->tenant);
+
+        Livewire::withCookies([$name => '1'])
+            ->test(LoginPopup::class, ['tenant' => $this->tenant])
+            ->assertSet('available', true)
+            ->assertSet('show', false)
+            ->assertSee('data-login-popup')
+            ->call('openLogin')
+            ->assertSet('show', true)
+            ->assertSee('Bem-vindo à Carol Doces!');
+    }
+
     public function test_dismiss_on_the_first_step_does_not_call_http_or_enter(): void
     {
         Http::fake();

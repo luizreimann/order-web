@@ -37,6 +37,8 @@ class Index extends Component
 
         $cat->is_active = ! $cat->is_active;
         $cat->save();
+
+        session()->flash('status', $cat->is_active ? 'Categoria ativada.' : 'Categoria desativada.');
     }
 
     public function delete(string $categoryId): void
@@ -49,6 +51,8 @@ class Index extends Component
         $this->authorize('delete', $cat);
 
         $cat->delete();
+
+        session()->flash('status', 'Categoria excluída.');
     }
 
     protected function authorizeView(): void

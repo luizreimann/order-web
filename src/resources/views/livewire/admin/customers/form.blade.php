@@ -1,18 +1,12 @@
 <div class="vstack gap-3">
     <x-page-header :title="$customerModel ? 'Editar cliente' : 'Novo cliente'" :subtitle="$tenant->name">
-        <x-slot:actions>
-            <x-btn variant="secondary" outline
-                   :href="route('tenant.admin.customers.index', ['tenant' => $tenant->slug])">
-                Voltar
-            </x-btn>
-        </x-slot:actions>
+        <x-slot:breadcrumb>
+            <li class="breadcrumb-item"><a href="{{ route('tenant.admin.customers.index', ['tenant' => $tenant->slug]) }}">Clientes</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{ $customerModel ? $name : 'Novo' }}</li>
+        </x-slot:breadcrumb>
     </x-page-header>
 
     <x-card>
-        @if (session('status'))
-            <div class="alert alert-success">{{ session('status') }}</div>
-        @endif
-
         <form wire:submit.prevent="save" class="row g-3">
             <div class="col-12">
                 <x-form-field name="name" label="Nome" required wire:model.defer="name" />

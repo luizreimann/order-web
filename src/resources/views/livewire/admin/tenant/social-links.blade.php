@@ -1,9 +1,5 @@
 <div class="vstack gap-3">
-    <x-page-header title="Redes Sociais" subtitle="Links para suas redes sociais" />
-
-    @if (session('status'))
-        <div class="alert alert-success mb-0">{{ session('status') }}</div>
-    @endif
+    <x-page-header title="Redes Sociais" subtitle="Grava os links das redes sociais." />
 
     <x-card>
         <form wire:submit.prevent="save" class="row g-3">

@@ -35,7 +35,9 @@ export function showToast(message, type = 'success') {
     // textContent: a mensagem nunca é interpretada como HTML
     toast.querySelector('.toast-body').textContent = message;
 
-    container().appendChild(toast);
+    const host = container();
+    host.querySelectorAll('.toast').forEach((open) => open.remove());
+    host.appendChild(toast);
 
     toast.addEventListener('hidden.bs.toast', () => toast.remove());
     new Toast(toast, { autohide: true, delay: 3000 }).show();

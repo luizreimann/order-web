@@ -27,11 +27,11 @@ Gaveta. Este arquivo é o índice dela: qualquer edição aqui carrega o arquivo
 
 A lista é `AdminNavigation::definition()`. `<x-admin-nav>` desenha. O layout e `components/admin-nav.blade.php` não listam item. Item novo entra na `definition()`. `AdminNavigationTest` trava ordem, rótulo, rota, ícone e exige que a rota e a ability existam.
 
-`sidebar` no desktop, `offcanvas` no celular (ids com sufixo `Mobile`). Outro `mode` lança. Link do offcanvas sem `data-bs-dismiss`: o Bootstrap cancela o clique. O admin não usa `wire:navigate`.
+Ordem, grupos abertos, sem acordeão: Dashboard, Operação (`Operacao`), Catálogo (`Catalogo`), Loja (`Loja`), Contato (`Contato`), Entrega (`Entrega`), Pagamentos (`Pagamentos`). Uma linha entre um grupo e o próximo; o último não tem linha. `sidebar` no desktop, `offcanvas` no celular (ids com sufixo `Mobile`). Outro `mode` lança. Link do offcanvas sem `data-bs-dismiss`: o Bootstrap cancela o clique. O admin não usa `wire:navigate`.
 
 `can` null: visível para quem passou de `tenant.auth`. Só Cupons (`manageCatalog`), Pagamentos (`managePaymentMethods`) e URL/Slug (`updateSlug`) filtram. Grupo vazio some. Esconder não autoriza a rota. Item sem `can` continua no menu mesmo que a tela responda 403.
 
-`active` vazio destaca só a rota do link. Pedidos, clientes, produtos, categorias, vitrines e cupons usam `tenant.admin.{recurso}.*`. Chaves de id, sem acento: `Operacao`, `Catalogo`, `Config`. Pausa e sair não estão aqui: `<x-admin-store-actions>` e `<x-admin-account>`.
+`active` vazio destaca só a rota do link. Pedidos, clientes, produtos, categorias, vitrines e cupons usam `tenant.admin.{recurso}.*`. Pausa e sair não estão aqui: `<x-admin-store-actions>` e `<x-admin-account>`.
 
 ## Como Usar
 

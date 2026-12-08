@@ -48,6 +48,17 @@ class AdminNavTest extends TestCase
         $this->denied = $denied;
     }
 
+    /** @return list<string> rótulos dos grupos, na ordem */
+    private function groupLabels(string $html): array
+    {
+        $labels = [];
+        foreach ($this->xpath($html)->query('//div['.$this->hasClass('admin-nav-label').']') as $el) {
+            $labels[] = trim($el->textContent);
+        }
+
+        return $labels;
+    }
+
     /** @return list<string> textos dos links, na ordem */
     private function linkTexts(string $html): array
     {
@@ -59,24 +70,31 @@ class AdminNavTest extends TestCase
         return $texts;
     }
 
-    public function test_sidebar_renders_sections_links_and_accordion_ids(): void
+    public function test_sidebar_renders_open_groups_links_icons_and_dividers(): void
     {
         $this->deny([]);
         $html = $this->nav('sidebar');
 
         $this->assertSame([
-            'Dashboard', 'Pedidos', 'Clientes', 'Produtos', 'Categorias', 'Vitrines', 'Informações', 'Aparência',
-            'Contato', 'WhatsApp', 'Endereço', 'Horários', 'Redes Sociais', 'Entrega', 'Agendamento', 'Pagamentos', 'SEO', 'URL/Slug',
+            'Dashboard', 'Pedidos', 'Clientes', 'Produtos', 'Categorias', 'Vitrines', 'Cupons',
+            'Informações', 'Aparência', 'Endereço', 'Horários', 'SEO', 'URL/Slug',
+            'Contato', 'WhatsApp', 'Redes Sociais', 'Entrega', 'Agendamento', 'Pagamentos',
         ], $this->linkTexts($html));
+        $this->assertSame(
+            count($this->linkTexts($html)),
+            $this->countNodes($html, '//a[contains(@class,"nav-link")]/i[contains(@class,"fa-")]'),
+        );
+        $this->assertSame(['Operação', 'Catálogo', 'Loja', 'Contato', 'Entrega', 'Pagamentos'], $this->groupLabels($html));
 
-        foreach (['Operacao', 'Catalogo', 'Config'] as $key) {
-            $this->assertSame(1, $this->countNodes($html, "//div[@id='menu{$key}' and ".$this->hasClass('admin-nav-accordion').']'));
-            $this->assertSame(1, $this->countNodes($html, "//button[@data-bs-target='#collapse{$key}']"));
-            $this->assertSame(1, $this->countNodes($html, "//div[@id='collapse{$key}' and @data-bs-parent='#menu{$key}']"));
+        foreach (['Operacao', 'Catalogo', 'Loja', 'Contato', 'Entrega', 'Pagamentos'] as $key) {
+            $this->assertSame(1, $this->countNodes($html, "//div[@id='menu{$key}' and ".$this->hasClass('admin-nav-group').']'));
         }
-        $this->assertSame(1, $this->countNodes($html, '//div[contains(@class,"admin-nav-divider")]'));
+        $this->assertSame(0, $this->countNodes($html, '//*[contains(@class,"accordion") or contains(@id,"collapse") or @data-bs-toggle]'));
+        $this->assertSame(6, $this->countNodes($html, '//div[contains(@class,"admin-nav-divider")]'));
+        $this->assertSame(0, $this->countNodes($html, '//nav[contains(@class,"admin-nav")]/*[last()][contains(@class,"admin-nav-divider")]'));
         $this->assertSame(0, $this->countNodes($html, '//*[@data-bs-dismiss]'), 'sidebar não fecha offcanvas');
         $this->assertSame(0, $this->countNodes($html, '//*[contains(@id,"Mobile")]'));
+        $this->assertStringNotContainsString('wire:navigate', $html);
     }
 
     public function test_offcanvas_has_mobile_ids_and_links_navigate_without_data_bs_dismiss(): void
@@ -87,14 +105,17 @@ class AdminNavTest extends TestCase
         // O Bootstrap faz preventDefault() em <a data-bs-dismiss>: o menu fechava e a navegação nunca
         // acontecia (bug do menu mobile). Os links só navegam; o offcanvas some porque a página recarrega
         // (o admin não usa wire:navigate). O `data-bs-dismiss` fica apenas no botão de fechar do layout.
-        $this->assertSame(18, $this->countNodes($html, '//a[contains(@class,"nav-link") and @href]'));
+        $this->assertSame(19, $this->countNodes($html, '//a[contains(@class,"nav-link") and @href]'));
         $this->assertSame(0, $this->countNodes($html, '//a[@data-bs-dismiss]'));
         $this->assertSame(0, $this->countNodes($html, '//*[@data-bs-dismiss]'));
-        $this->assertSame(0, $this->countNodes($html, '//a[contains(@class,"nav-link")][@data-bs-toggle or @data-bs-target]'));
-        foreach (['Operacao', 'Catalogo', 'Config'] as $key) {
-            $this->assertSame(1, $this->countNodes($html, "//div[@id='menu{$key}Mobile']"));
-            $this->assertSame(1, $this->countNodes($html, "//button[@data-bs-target='#collapse{$key}Mobile']"));
-            $this->assertSame(1, $this->countNodes($html, "//div[@id='collapse{$key}Mobile' and @data-bs-parent='#menu{$key}Mobile']"));
+        $this->assertSame(0, $this->countNodes($html, '//*[@data-bs-toggle or @data-bs-target]'));
+        $this->assertStringNotContainsString('wire:navigate', $html);
+        $this->assertSame(0, $this->countNodes($html, '//*[contains(@class,"accordion") or contains(@id,"collapse")]'));
+        $this->assertSame(['Operação', 'Catálogo', 'Loja', 'Contato', 'Entrega', 'Pagamentos'], $this->groupLabels($html));
+        $this->assertSame(6, $this->countNodes($html, '//div[contains(@class,"admin-nav-divider")]'));
+        $this->assertSame(0, $this->countNodes($html, '//nav[contains(@class,"admin-nav")]/*[last()][contains(@class,"admin-nav-divider")]'));
+        foreach (['Operacao', 'Catalogo', 'Loja', 'Contato', 'Entrega', 'Pagamentos'] as $key) {
+            $this->assertSame(1, $this->countNodes($html, "//div[@id='menu{$key}Mobile' and ".$this->hasClass('admin-nav-group').']'));
         }
     }
 
@@ -107,15 +128,24 @@ class AdminNavTest extends TestCase
 
     public function test_ability_protected_items_are_hidden_in_both_modes(): void
     {
-        $this->deny(['managePaymentMethods', 'updateSlug']);
+        $this->deny(['managePaymentMethods', 'updateSlug', 'manageCatalog']);
 
         foreach (['sidebar', 'offcanvas'] as $mode) {
-            $texts = $this->linkTexts($this->nav($mode));
+            $html = $this->nav($mode);
+            $texts = $this->linkTexts($html);
+            $suffix = $mode === 'offcanvas' ? 'Mobile' : '';
 
             $this->assertNotContains('Pagamentos', $texts, $mode);
             $this->assertNotContains('URL/Slug', $texts, $mode);
+            $this->assertNotContains('Cupons', $texts, $mode);
             $this->assertContains('SEO', $texts, $mode);
+            $this->assertContains('Produtos', $texts, $mode);
             $this->assertCount(16, $texts, $mode);
+            $this->assertSame(0, $this->countNodes($html, "//div[@id='menuPagamentos{$suffix}']"), $mode);
+            $this->assertSame(1, $this->countNodes($html, "//div[@id='menuCatalogo{$suffix}']"), $mode);
+            $this->assertSame(1, $this->countNodes($html, "//div[@id='menuLoja{$suffix}']"), $mode);
+            $this->assertSame(5, $this->countNodes($html, '//div[contains(@class,"admin-nav-divider")]'), $mode);
+            $this->assertSame(0, $this->countNodes($html, '//nav[contains(@class,"admin-nav")]/*[last()][contains(@class,"admin-nav-divider")]'), $mode);
         }
     }
 
@@ -135,7 +165,7 @@ class AdminNavTest extends TestCase
             $html = $this->nav($mode);
             $this->assertContains('Cupons', $this->linkTexts($html), "{$mode}: item novo");
             $this->assertNotContains('Campanhas', $this->linkTexts($html), "{$mode}: item protegido");
-            $this->assertSame(1, $this->countNodes($html, '//i[contains(@class,"fa-ticket")]'), $mode);
+            $this->assertSame(2, $this->countNodes($html, '//i[contains(@class,"fa-ticket")]'), $mode);
             $this->assertStringContainsString('Marketing', $html);
         }
 
@@ -179,36 +209,31 @@ class AdminNavTest extends TestCase
         }
     }
 
-    public function test_store_actions_render_ids_per_mode_and_respect_the_ability(): void
+    public function test_store_actions_show_the_brand_and_the_store_link_without_pause(): void
     {
         view()->share('currentTenant', $this->tenant());
-        $this->deny([]);
-
-        $desktop = $this->render('<x-admin-store-actions />');
-        $mobile = $this->render('<x-admin-store-actions mode="offcanvas" />');
-
-        $this->assertSame(1, $this->countNodes($desktop, '//button[@id="storeStatusBtn" and @data-store-status-toggle]/i[@id="storeStatusIcon"]'));
-        $this->assertSame(1, $this->countNodes($mobile, '//button[@id="storeStatusBtnMobile" and @data-store-status-toggle]/i[@id="storeStatusIconMobile"]'));
-        $this->assertSame('/loja-x/admin/toggle-store-status', $this->first($desktop, '//button[@id="storeStatusBtn"]')->getAttribute('data-store-status-url'));
-        $this->assertSame('Loja aberta - Clique para fechar', $this->first($desktop, '//button[@id="storeStatusBtn"]')->getAttribute('title'));
-        $this->assertSame(1, $this->countNodes($desktop, '//a[@target="_blank" and @href="/loja-x"]'));
-
         $this->deny(['toggleStoreStatus']);
-        $denied = $this->render('<x-admin-store-actions />');
-        $this->assertSame(0, $this->countNodes($denied, '//button'));
-        $this->assertSame(1, $this->countNodes($denied, '//a[@href="/loja-x"]'), 'link da loja não depende da ability');
+
+        $html = $this->render('<x-admin-store-actions />');
+
+        $this->assertSame('L', trim($this->first($html, '//*[contains(@class,"admin-store-mark")]')->textContent));
+        $this->assertSame('Loja X', trim($this->first($html, '//*[contains(@class,"admin-store-name")]')->textContent));
+        $link = $this->first($html, '//a[@target="_blank"]');
+        $this->assertSame('/loja-x', $link->getAttribute('href'));
+        $this->assertSame('Ver loja', trim($link->textContent));
+        $this->assertSame(0, $this->countNodes($html, '//*[@data-store-status-toggle or @id="storeStatusBtn" or @id="storeStatusBtnMobile"]'));
     }
 
-    public function test_store_actions_reflect_a_paused_store(): void
+    public function test_store_actions_show_the_favicon_when_present(): void
     {
-        view()->share('currentTenant', $this->tenant()->forceFill(['settings' => ['business_hours' => ['paused' => true]]]));
-        $this->deny([]);
+        $tenant = $this->tenant();
+        $tenant->forceFill(['settings' => ['theme' => ['favicon_path' => 'tenants/x/f.png']]]);
+        view()->share('currentTenant', $tenant);
 
-        $btn = $this->first($this->render('<x-admin-store-actions />'), '//button[@id="storeStatusBtn"]');
+        $html = $this->render('<x-admin-store-actions />');
 
-        $this->assertContains('btn-outline-danger', $this->classes($btn));
-        $this->assertSame('Loja fechada - Clique para abrir', $btn->getAttribute('title'));
-        $this->assertSame(1, substr_count($this->render('<x-admin-store-actions />'), 'fa-lock"'));
+        $this->assertStringContainsString('tenants/x/f.png', $this->first($html, '//img[contains(@class,"admin-store-mark")]')->getAttribute('src'));
+        $this->assertSame(0, $this->countNodes($html, '//span[contains(@class,"admin-store-mark")]'));
     }
 
     public function test_account_footer_has_theme_toggle_ids_per_mode_and_logout(): void
@@ -221,6 +246,10 @@ class AdminNavTest extends TestCase
         $this->assertSame(1, $this->countNodes($desktop, '//button[@id="themeToggleBtn" and @aria-label="Alternar tema"]/i[@id="themeToggleIcon" and contains(@class,"fa-moon")]'));
         $this->assertSame(1, $this->countNodes($mobile, '//button[@id="themeToggleBtnMobile"]/i[@id="themeToggleIconMobile"]'));
         $this->assertSame(1, $this->countNodes($desktop, '//form[@method="POST" and substring(@action, string-length(@action) - 19) = "/loja-x/admin/logout"]//input[@name="_token"]'));
-        $this->assertSame('Sair', trim($this->first($desktop, '//form//button')->textContent));
+        $this->assertContains('flex-nowrap', $this->classes($this->first($desktop, '//*[contains(@class,"admin-account")]')));
+        $logout = $this->first($desktop, '//form//button');
+        $this->assertSame('Sair', $logout->getAttribute('aria-label'));
+        $this->assertSame('', trim($logout->textContent));
+        $this->assertStringContainsString('fa-right-from-bracket', $this->first($desktop, '//form//button//i')->getAttribute('class'));
     }
 }

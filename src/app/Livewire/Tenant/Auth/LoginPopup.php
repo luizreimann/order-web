@@ -6,6 +6,8 @@ use App\Models\Tenant;
 use App\Rules\PhoneNumber;
 use App\Services\CustomerAuthService;
 use App\Services\CustomerLoginCodeService;
+use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 class LoginPopup extends Component
@@ -16,6 +18,8 @@ class LoginPopup extends Component
 
     public bool $show = false;
 
+    public bool $available = false;
+
     public bool $awaitingCode = false;
 
     public string $notice = '';
@@ -24,16 +28,26 @@ class LoginPopup extends Component
     {
         $this->tenant = $tenant;
 
-        $authService = app(CustomerAuthService::class);
-        $cookieName = $authService->getCookieName($tenant);
-        $sessionToken = request()->cookie($cookieName);
-
-        if (! $sessionToken) {
-            $dismissed = request()->cookie('login_popup_dismissed_'.$tenant->id);
-            if (! $dismissed) {
-                $this->show = true;
-            }
+        if (Auth::guard('customer')->check()) {
+            return;
         }
+
+        $this->available = true;
+
+        $dismissed = request()->cookie(app(CustomerAuthService::class)->getDismissCookieName($tenant));
+        if (! $dismissed) {
+            $this->show = true;
+        }
+    }
+
+    #[On('open-login')]
+    public function openLogin(): void
+    {
+        if (! $this->available || Auth::guard('customer')->check()) {
+            return;
+        }
+
+        $this->show = true;
     }
 
     protected function rules(): array

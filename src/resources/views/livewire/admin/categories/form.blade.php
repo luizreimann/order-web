@@ -1,20 +1,12 @@
 <div class="vstack gap-3">
     <x-page-header :title="$categoryModel ? 'Editar categoria' : 'Nova categoria'" :subtitle="$tenant->name">
-        <x-slot:actions>
-            <x-btn variant="secondary" outline
-                   :href="route('tenant.admin.categories.index', ['tenant' => $tenant->slug])">
-                Voltar
-            </x-btn>
-        </x-slot:actions>
+        <x-slot:breadcrumb>
+            <li class="breadcrumb-item"><a href="{{ route('tenant.admin.categories.index', ['tenant' => $tenant->slug]) }}">Categorias</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{ $categoryModel ? $name : 'Novo' }}</li>
+        </x-slot:breadcrumb>
     </x-page-header>
 
     <x-card>
-        @if (session('status'))
-            <div class="alert alert-success">
-                {{ session('status') }}
-            </div>
-        @endif
-
         <form wire:submit.prevent="save" class="row g-3">
 
             <div class="col-12">

@@ -1,9 +1,5 @@
 <div class="vstack gap-3">
-    <x-page-header title="Contato" subtitle="Informações de contato da loja" />
-
-    @if (session('status'))
-        <div class="alert alert-success mb-0">{{ session('status') }}</div>
-    @endif
+    <x-page-header title="Contato" subtitle="Grava telefone, WhatsApp e e-mail da loja." />
 
     <x-card>
         <form wire:submit.prevent="save" class="row g-3">

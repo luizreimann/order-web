@@ -1,9 +1,5 @@
 <div class="vstack gap-3">
-    <x-page-header title="Informações da Loja" subtitle="Descrição e informações sobre seu negócio" />
-
-    @if (session('status'))
-        <div class="alert alert-success mb-0">{{ session('status') }}</div>
-    @endif
+    <x-page-header title="Informações da Loja" subtitle="Grava o documento, a descrição e a seção Sobre." />
 
     <x-card>
         <form wire:submit.prevent="save" class="row g-3">

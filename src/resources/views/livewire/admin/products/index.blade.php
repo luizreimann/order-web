@@ -2,6 +2,7 @@
     <x-page-header title="Produtos" subtitle="Gerencie o catálogo do tenant.">
         <x-slot:actions>
             <x-btn :href="route('tenant.admin.products.create', ['tenant' => $tenant->slug])">
+                <x-slot:icon><i class="fa-solid fa-plus"></i></x-slot:icon>
                 Novo produto
             </x-btn>
         </x-slot:actions>
@@ -65,61 +66,79 @@
             </x-slot:head>
 
             @foreach ($products as $product)
-                <tr>
+                @php($productUrl = route('tenant.admin.products.edit', ['tenant' => $tenant->slug, 'productId' => $product->id]))
+                <tr class="admin-row-link">
                     <td>
-                        <div class="fw-semibold">{{ $product->name }}</div>
-                        <div class="text-muted small">
-                            SKU: {{ $product->sku ?: '—' }}
-                        </div>
+                        <a class="admin-cell-link" href="{{ $productUrl }}">
+                            <span class="fw-semibold">{{ $product->name }}</span>
+                            <span class="text-muted small">SKU: {{ $product->sku ?: '—' }}</span>
+                        </a>
                     </td>
 
                     <td class="text-nowrap">
-                        R$ {{ number_format($product->price, 2, ',', '.') }}
-                        @if($product->compare_at)
-                            <div class="text-muted small text-decoration-line-through">
-                                R$ {{ number_format($product->compare_at, 2, ',', '.') }}
-                            </div>
-                        @endif
+                        <a class="admin-cell-link" href="{{ $productUrl }}">
+                            <span>R$ {{ number_format($product->price, 2, ',', '.') }}</span>
+                            @if($product->compare_at)
+                                <span class="text-muted small text-decoration-line-through">
+                                    R$ {{ number_format($product->compare_at, 2, ',', '.') }}
+                                </span>
+                            @endif
+                        </a>
                     </td>
 
                     <td>
-                        @if($product->categories->isNotEmpty())
-                            <div class="d-flex flex-wrap gap-1">
-                                @foreach($product->categories as $cat)
-                                    <span class="badge text-bg-secondary">{{ $cat->name }}</span>
-                                @endforeach
-                            </div>
-                        @else
-                            <span class="text-body-secondary small">—</span>
-                        @endif
+                        <a class="admin-cell-link" href="{{ $productUrl }}">
+                            @if($product->categories->isNotEmpty())
+                                <span class="d-flex flex-wrap gap-1">
+                                    @foreach($product->categories as $cat)
+                                        <span class="badge text-bg-secondary">{{ $cat->name }}</span>
+                                    @endforeach
+                                </span>
+                            @else
+                                <span class="text-body-secondary small">—</span>
+                            @endif
+                        </a>
                     </td>
 
                     <td>
-                        <x-status-badge :active="$product->is_active" />
+                        <a class="admin-cell-link" href="{{ $productUrl }}">
+                            <x-status-badge :active="$product->is_active" />
+                        </a>
                     </td>
 
-                    <td class="text-end">
-                        <div class="btn-group">
-                            <x-btn outline size="sm"
-                                   :href="route('tenant.admin.products.edit', ['tenant' => $tenant->slug, 'productId' => $product->id])">
-                                Editar
-                            </x-btn>
+                    <td class="text-end row-actions">
+                        @canany(['update', 'delete'], $product)
+                            <div class="dropdown">
+                                <button type="button"
+                                        class="btn btn-link btn-sm text-body-secondary text-decoration-none px-2"
+                                        data-bs-toggle="dropdown"
+                                        data-bs-config='{"popperConfig":{"strategy":"fixed"}}'
+                                        aria-expanded="false"
+                                        aria-label="Ações">
+                                    <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end">
+                                    @can('update', $product)
+                                        <li>
+                                            <button type="button" class="dropdown-item"
+                                                    wire:click="toggleActive('{{ $product->id }}')">
+                                                <i class="fa-solid {{ $product->is_active ? 'fa-toggle-off' : 'fa-toggle-on' }} fa-fw me-2" aria-hidden="true"></i>{{ $product->is_active ? 'Desativar' : 'Ativar' }}
+                                            </button>
+                                        </li>
+                                    @endcan
 
-                            @can('update', $product)
-                            <x-btn variant="secondary" outline size="sm"
-                                   wire:click="toggleActive('{{ $product->id }}')">
-                                {{ $product->is_active ? 'Desativar' : 'Ativar' }}
-                            </x-btn>
-                            @endcan
-
-                            @can('delete', $product)
-                            <x-btn variant="danger" outline size="sm"
-                                   wire:click="delete('{{ $product->id }}')"
-                                   wire:confirm="Tem certeza que deseja excluir este produto?">
-                                Excluir
-                            </x-btn>
-                            @endcan
-                        </div>
+                                    @can('delete', $product)
+                                        <li>
+                                            <button type="button" class="dropdown-item text-danger"
+                                                    wire:click="delete('{{ $product->id }}')"
+                                                    wire:confirm="Tem certeza que deseja excluir este produto?">
+                                                <i class="fa-solid fa-trash fa-fw me-2" aria-hidden="true"></i>Excluir
+                                            </button>
+                                        </li>
+                                    @endcan
+                                </ul>
+                            </div>
+                        @endcanany
                     </td>
                 </tr>
             @endforeach

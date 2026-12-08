@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Enums\PaymentMethod;
 use App\Enums\Role;
 use App\Models\Category;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\Showcase;
 use App\Models\Tenant;
@@ -181,7 +182,7 @@ class ShowcaseAndSettingsValidationMarkupTest extends TestCase
 
         $denied = (string) $this->get('/tenant-a/admin/vitrines')->assertOk()->getContent();
         $this->assertSame(0, $this->countNodes($denied, "//div[@id='showcaseList']//button"));
-        $this->assertSame(2, $this->countNodes($denied, "//div[@id='showcaseList']//a[contains(@class,'btn')]"));
+        $this->assertSame(2, $this->countNodes($denied, "//div[@id='showcaseList']//a[contains(@class,'stretched-link')]"));
     }
 
     // ------------------------------------------------------------------
@@ -290,6 +291,18 @@ class ShowcaseAndSettingsValidationMarkupTest extends TestCase
         $this->assertSame(7, $this->countNodes($html, '//input[@type="checkbox"][starts-with(@id,"closed_")]'));
         $this->assertSame(1, $this->countNodes($html, "//button[@*[name()='wire:click']='togglePause'][contains(@class,'btn-warning')]"));
         $this->assertSame(1, $this->countNodes($html, "//input[@id='auto_close'][@type='checkbox']"));
+    }
+
+    public function test_saving_business_hours_dispatches_a_toast(): void
+    {
+        $this->tenant->update(['settings' => ['business_hours' => ['enabled' => true, 'auto_close' => true, 'paused' => false]]]);
+
+        $html = (string) $this->get('/tenant-a/admin/horarios')->assertOk()->getContent();
+        $response = $this->callLivewire($this->snapshotFor($html, 'admin.tenant.business-hours'), 'save');
+
+        $response->assertOk();
+        $names = array_column($response->json('components.0.effects.dispatches') ?? [], 'name');
+        $this->assertContains('admin-toast', $names, json_encode($response->json('components.0.effects')));
     }
 
     // ------------------------------------------------------------------
@@ -407,6 +420,176 @@ class ShowcaseAndSettingsValidationMarkupTest extends TestCase
         ], $this->previewLabels($html));
         // o preview é só leitura: nenhum campo de segredo na aba de métodos
         $this->assertSame(0, $this->countNodes($html, "//input[@type='password']"));
+    }
+
+    public function test_form_shows_the_path_and_a_settings_screen_shows_one_phrase(): void
+    {
+        $edit = (string) $this->get("/tenant-a/admin/vitrines/{$this->showcase->id}/editar")->assertOk()->getContent();
+
+        $this->assertSame(
+            route('tenant.admin.showcases.index', ['tenant' => 'tenant-a']),
+            $this->first($edit, '//nav[@aria-label="Caminho"]//a')->getAttribute('href'),
+        );
+        $this->assertSame('Vitrines', trim($this->first($edit, '//nav[@aria-label="Caminho"]//a')->textContent));
+        $this->assertSame(
+            $this->showcase->name,
+            trim($this->first($edit, '//li[contains(@class,"breadcrumb-item")][@aria-current="page"]')->textContent),
+        );
+        $this->assertSame(0, $this->countNodes($edit, '//li[contains(@class,"breadcrumb-item")][@aria-current="page"]/a'));
+
+        $create = (string) $this->get('/tenant-a/admin/vitrines/nova')->assertOk()->getContent();
+        $this->assertSame('Novo', trim($this->first($create, '//li[contains(@class,"breadcrumb-item")][@aria-current="page"]')->textContent));
+
+        $index = (string) $this->get('/tenant-a/admin/vitrines')->assertOk()->getContent();
+        $this->assertSame(0, $this->countNodes($index, '//nav[@aria-label="Caminho"]'));
+
+        $phrases = [
+            'configuracoes' => 'Grava o endereço público da loja.',
+            'informacoes' => 'Grava o documento, a descrição e a seção Sobre.',
+            'personalizacao' => 'Grava o nome, a logo, as cores e a fonte da loja.',
+            'contato' => 'Grava telefone, WhatsApp e e-mail da loja.',
+            'whatsapp' => 'Grava os avisos de pedido pelo número da loja.',
+            'endereco' => 'Grava o endereço da loja.',
+            'horarios' => 'Grava os dias e horários em que a loja aparece aberta.',
+            'redes-sociais' => 'Grava os links das redes sociais.',
+            'entrega' => 'Grava retirada, entrega, taxas, bairros e o pedido mínimo.',
+            'agendamento' => 'Grava o dia e o horário da encomenda, na entrega e na retirada.',
+            'seo' => 'Grava o título, a descrição e o Analytics da loja.',
+            'pagamentos' => 'Grava as formas de pagamento e as credenciais.',
+        ];
+
+        foreach ($phrases as $path => $phrase) {
+            $html = (string) $this->get("/tenant-a/admin/{$path}")->assertOk()->getContent();
+
+            $this->assertSame(0, $this->countNodes($html, '//nav[@aria-label="Caminho"]'), $path);
+            $subtitle = trim($this->first($html, '//h1/following-sibling::div[contains(@class,"text-muted")]')->textContent);
+            $this->assertSame($phrase, $subtitle, $path);
+            $this->assertStringNotContainsString('tenant', strtolower($subtitle), $path);
+            $this->assertStringNotContainsString("\n", $subtitle, $path);
+        }
+    }
+
+    public function test_schedule_delivery_and_payment_save_sticks_and_hides_when_clean(): void
+    {
+        $css = (string) file_get_contents(resource_path('css/admin.css'));
+        $this->assertMatchesRegularExpression('/aside\.admin-sidebar\s*\{[^}]*width:\s*16rem/s', $css);
+        $this->assertMatchesRegularExpression(
+            '/@media \(min-width: 992px\) \{\s*\.admin-main \.admin-save-bar\.fixed-bottom \{\s*left: 16rem;\s*\}/s',
+            $css,
+        );
+        $this->assertDoesNotMatchRegularExpression(
+            '/\.admin-save-bar\.fixed-bottom\s*\{[^}]*left:\s*0/s',
+            $css,
+        );
+
+        $bar = '//*['.$this->hasClass('fixed-bottom').']['.$this->hasClass('admin-save-bar').']';
+
+        $schedule = (string) $this->get('/tenant-a/admin/agendamento')->assertOk()->getContent();
+        $delivery = (string) $this->get('/tenant-a/admin/entrega')->assertOk()->getContent();
+
+        foreach ([
+            'agendamento' => [$schedule, '$wire.weekdays', '$wire.off_days'],
+            'entrega' => [$delivery, '$wire.regions', '$wire.pickup_enabled'],
+        ] as $path => [$html, $field, $other]) {
+            $this->assertSaveBarHiddenWhenClean($html, 'Salvar', 'save', $path);
+            $effect = $this->first($html, $bar)->getAttribute('x-effect');
+            $this->assertStringContainsString($field, $effect, $path);
+            $this->assertStringContainsString($other, $effect, $path);
+            $this->assertStringContainsString("wire:submit.prevent=\"save\"", $html, $path);
+        }
+
+        $methods = (string) $this->get('/tenant-a/admin/pagamentos')->assertOk()->getContent();
+        $this->assertSaveBarHiddenWhenClean($methods, 'Salvar Métodos', 'saveMethods', 'pagamentos');
+        $this->assertStringContainsString('$wire.payment_methods', $this->first($methods, $bar)->getAttribute('x-effect'));
+        $this->assertSame('payment-methods', $this->first($methods, $bar.'//button[@type="submit"]')->getAttribute('form'));
+        $this->assertStringContainsString('wire:submit.prevent="saveMethods"', $methods);
+
+        $integrations = $this->callAndRender('/tenant-a/admin/pagamentos', 'admin.tenant.payment-settings', ['activeTab' => 'integrations'], 'setTab', ['integrations']);
+        $this->assertSame(1, $this->countNodes($integrations, $bar), 'pagamentos/integracoes');
+        $this->assertStringContainsString('display: none', $this->first($integrations, $bar)->getAttribute('style'));
+        $this->assertStringContainsString('mpAccessToken', $this->first($integrations, $bar)->getAttribute('x-effect'));
+        $this->assertStringContainsString('pagarmeSecretKey', $this->first($integrations, $bar)->getAttribute('x-effect'));
+        $this->assertStringContainsString('$wire.mp_public_key', $this->first($integrations, $bar)->getAttribute('x-effect'));
+        $this->assertStringContainsString('$wire.pagarme_public_key', $this->first($integrations, $bar)->getAttribute('x-effect'));
+        $this->assertSame(1, $this->countNodes($integrations, $bar.'//button[@type="submit"][@data-save="mp"][@*[name()="wire:target"]="saveIntegrations"]'));
+        $this->assertSame(1, $this->countNodes($integrations, $bar.'//button[@type="submit"][@data-save="pagarme"][@*[name()="wire:target"]="savePagarmeIntegrations"]'));
+        $this->assertSame(0, $this->countNodes($integrations, '//button[normalize-space()="Salvar Credenciais"][not(ancestor::*['.$this->hasClass('fixed-bottom').']['.$this->hasClass('admin-save-bar').'])]'));
+        $this->assertStringContainsString('$wire.saveIntegrations(mpAccessToken, mpWebhookSecret)', html_entity_decode($integrations));
+        $this->assertStringContainsString('$wire.savePagarmeIntegrations(pagarmeSecretKey, pagarmeWebhookPassword)', html_entity_decode($integrations));
+        $this->assertSecretInputsAreAlpineOnly($integrations);
+
+        $history = $this->callAndRender('/tenant-a/admin/pagamentos', 'admin.tenant.payment-settings', ['activeTab' => 'history'], 'setTab', ['history']);
+        $this->assertSame(0, $this->countNodes($history, $bar));
+        $this->assertSame(0, $this->countNodes($history, '//button[starts-with(normalize-space(),"Salvar")]'));
+    }
+
+    private function assertSaveBarHiddenWhenClean(string $html, string $label, string $action, string $path): void
+    {
+        $bar = '//main['.$this->hasClass('admin-main').']//*['.$this->hasClass('fixed-bottom').']['.$this->hasClass('admin-save-bar').']';
+        $button = $bar.'//button[@type="submit"][normalize-space()="'.$label.'"][@*[name()="wire:target"]="'.$action.'"]';
+
+        $this->assertSame(1, $this->countNodes($html, $bar), $path);
+        $this->assertStringContainsString('display: none', $this->first($html, $bar)->getAttribute('style'), $path);
+        $this->assertTrue($this->first($html, $bar)->hasAttribute('wire:ignore.self'), $path);
+        $this->assertSame(1, $this->countNodes($html, $button), $path);
+        $this->assertSame(0, $this->countNodes($html, '//button[normalize-space()="'.$label.'"][not(ancestor::*['.$this->hasClass('fixed-bottom').']['.$this->hasClass('admin-save-bar').'])]'), $path);
+        $this->assertSaveBarSitsInTheMainColumn($html, $path);
+    }
+
+    private function assertSaveBarSitsInTheMainColumn(string $html, string $path): void
+    {
+        $this->assertSame(0, $this->countNodes($html, '//aside['.$this->hasClass('admin-sidebar').']//*['.$this->hasClass('admin-save-bar').']'), $path);
+        $this->assertSame(1, $this->countNodes($html, '//aside['.$this->hasClass('admin-sidebar').']//*[@id="themeToggleBtn"]'), $path);
+        $this->assertSame(1, $this->countNodes($html, '//aside['.$this->hasClass('admin-sidebar').']//*[contains(@class,"admin-account-name")]'), $path);
+        $this->assertSame(1, $this->countNodes($html, '//aside['.$this->hasClass('admin-sidebar').']//button[@aria-label="Sair"]'), $path);
+    }
+
+    public function test_settings_forms_use_a_reading_column_and_orders_keep_the_full_width(): void
+    {
+        $css = file_get_contents(resource_path('css/admin.css'));
+        $this->assertMatchesRegularExpression('/\.admin-settings-column\s*\{[^}]*max-width:\s*40rem/s', $css);
+        $this->assertSame(1, substr_count($css, '40rem'));
+        $this->assertDoesNotMatchRegularExpression('/\.admin-main\s*\{[^}]*max-width\s*:/s', $css);
+
+        $column = '//main['.$this->hasClass('admin-main').']/*['.$this->hasClass('admin-settings-column').']';
+
+        foreach ([
+            'informacoes',
+            'personalizacao',
+            'endereco',
+            'horarios',
+            'seo',
+            'configuracoes',
+            'contato',
+            'whatsapp',
+            'redes-sociais',
+            'entrega',
+            'agendamento',
+            'pagamentos',
+        ] as $path) {
+            $html = (string) $this->get("/tenant-a/admin/{$path}")->assertOk()->getContent();
+
+            $this->assertSame(1, $this->countNodes($html, $column), $path);
+            $this->assertSame(1, $this->countNodes($html, $column.'//h1'), $path);
+        }
+
+        $order = Order::factory()->create(['tenant_id' => $this->tenant->id]);
+        $show = (string) $this->get('/tenant-a/admin/pedidos/'.$order->id)->assertOk()->getContent();
+        $list = (string) $this->get('/tenant-a/admin/pedidos')->assertOk()->getContent();
+
+        foreach ([
+            'produtos' => (string) $this->get('/tenant-a/admin/produtos')->assertOk()->getContent(),
+            'clientes' => (string) $this->get('/tenant-a/admin/clientes')->assertOk()->getContent(),
+            'pedidos' => $list,
+            'ficha' => $show,
+        ] as $path => $html) {
+            $this->assertSame(0, $this->countNodes($html, '//*['.$this->hasClass('admin-settings-column').']'), $path);
+            $this->assertSame(1, $this->countNodes($html, '//main['.$this->hasClass('admin-main').']//h1'), $path);
+        }
+
+        $this->assertSame(1, $this->countNodes($list, "//select[@*[name()='wire:model.live']='payment']"));
+        $this->assertSame(1, $this->countNodes($show, "//select[@id='payment_status']"));
+        $this->assertSame(1, $this->countNodes($show, "//input[@id='payment_method']"));
     }
 
     /** @return list<string> */

@@ -18,15 +18,15 @@
             <x-card>
                 <div class="d-flex flex-column gap-3">
                     @foreach($this->lines as $line)
-                        <div class="d-flex align-items-start justify-content-between gap-3 border-bottom pb-3">
-                            <div class="d-flex gap-3">
+                        <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 border-bottom pb-3">
+                            <div class="d-flex flex-wrap gap-3 flex-grow-1 min-w-0">
                                 @if($line['product']->imageUrl())
-                                    <img src="{{ $line['product']->imageUrl() }}" alt="{{ $line['product']->name }}" class="rounded size-64 object-fit-cover">
+                                    <img src="{{ $line['product']->imageUrl() }}" alt="{{ $line['product']->name }}" class="rounded size-64 object-fit-cover flex-shrink-0">
                                 @else
-                                    <div class="rounded bg-body-tertiary size-64"></div>
+                                    <div class="rounded bg-body-tertiary size-64 flex-shrink-0"></div>
                                 @endif
 
-                                <div>
+                                <div class="flex-grow-1 min-w-0">
                                     <div class="fw-semibold">{{ $line['product']->name }}</div>
                                     <div class="text-muted small">
                                         R$ {{ number_format($line['unit_cents'] / 100, 2, ',', '.') }}
@@ -38,7 +38,7 @@
                                         </div>
                                     @endif
 
-                                    <div class="mt-2 d-flex align-items-center gap-2">
+                                    <div class="mt-2 d-flex flex-wrap align-items-center gap-2">
                                         <div class="btn-group" role="group" aria-label="Quantidade">
                                             <x-btn variant="secondary" outline size="sm" wire:click="decrement('{{ $line['product_id'] }}')">-</x-btn>
                                             <x-btn variant="secondary" outline size="sm" disabled>

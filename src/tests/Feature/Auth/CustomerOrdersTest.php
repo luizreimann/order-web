@@ -140,11 +140,9 @@ class CustomerOrdersTest extends TestCase
         $this->assertStringNotContainsString('fatura', strtolower($html));
         $this->assertSame(0, $xpath->query('//table')->length);
         $this->assertSame(0, $xpath->query('//a[contains(@href, "fatura")]')->length);
-        $this->assertStringNotContainsString('Sair', $html);
-        $this->assertStringNotContainsString('wire:click="logout"', $html);
     }
 
-    public function test_account_menu_lists_orders_and_logout_stays_on_the_home_only(): void
+    public function test_account_menu_lists_orders_on_every_account_screen(): void
     {
         $order = Order::factory()->create([
             'tenant_id' => $this->tenant->id,
@@ -176,15 +174,6 @@ class CustomerOrdersTest extends TestCase
                 route('tenant.account.profile', ['tenant' => 'tenant-a']),
                 route('tenant.account.orders', ['tenant' => 'tenant-a']),
             ], $hrefs);
-
-            if ($uri === '/tenant-a/conta') {
-                $this->assertStringContainsString('wire:click="logout"', $html);
-
-                continue;
-            }
-
-            $this->assertStringNotContainsString('Sair', $html);
-            $this->assertStringNotContainsString('wire:click="logout"', $html);
         }
     }
 
@@ -347,8 +336,6 @@ class CustomerOrdersTest extends TestCase
         $this->assertStringNotContainsString('Não pago', $text);
         $this->assertStringNotContainsString('Reembolsado', $text);
         $this->assertSame(['Pedidos'], $this->activeMenu($xpath));
-        $this->assertStringNotContainsString('Sair', $html);
-        $this->assertStringNotContainsString('wire:click="logout"', $html);
         $invoiceLinks = [];
         foreach ($xpath->query('//a[normalize-space()="Baixar fatura"]') ?: [] as $link) {
             if ($link instanceof DOMElement) {
@@ -379,7 +366,7 @@ class CustomerOrdersTest extends TestCase
             }
         }
         $this->assertEqualsCanonicalizing(['tenant', 'customer', 'orderId'], $properties);
-        $this->assertEqualsCanonicalizing(['mount', 'render'], $methods);
+        $this->assertEqualsCanonicalizing(['logout', 'mount', 'render'], $methods);
     }
 
     public function test_pickup_fee_discount_and_payment_follow_the_invoice_rules(): void

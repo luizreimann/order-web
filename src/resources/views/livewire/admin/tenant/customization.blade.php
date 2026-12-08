@@ -1,11 +1,5 @@
 <div class="vstack gap-3">
-    <x-page-header title="Personalização" subtitle="Logo, cores e fonte do tenant" />
-
-    @if (session('status'))
-        <div class="alert alert-success mb-0">
-            {{ session('status') }}
-        </div>
-    @endif
+    <x-page-header title="Personalização" subtitle="Grava o nome, a logo, as cores e a fonte da loja." />
 
     <div class="row g-3">
         <div class="col-lg-7">

@@ -50,48 +50,99 @@
             </x-slot:head>
 
             @foreach($orders as $o)
-                <tr>
-                    <td class="fw-semibold">
-                        #{{ $o->number }}
+                @php($orderUrl = route('tenant.admin.orders.show', ['tenant' => $tenant->slug, 'orderId' => $o->id]))
+                @php($methodLabel = \App\Enums\PaymentMethod::tryFrom((string) ($o->payment_method ?? ''))?->label() ?? ($o->payment_method ?: '—'))
+                <tr class="admin-row-link">
+                    <td>
+                        <a class="admin-cell-link fw-semibold" href="{{ $orderUrl }}">#{{ $o->number }}</a>
                     </td>
 
                     <td>
-                        <div class="fw-semibold">{{ $o->customer_name }}</div>
-                        <div class="text-body-secondary small">{{ $o->customer_phone ?: '—' }}</div>
-                    </td>
-
-                    <td class="text-body-secondary">
-                        @if(is_string(data_get($o->meta, 'scheduling.option.label')) && $o->scheduled_on)
-                            {{ $o->scheduled_on->format('d/m/Y') }}
-                            <div class="small">{{ data_get($o->meta, 'scheduling.option.label') }}</div>
-                        @elseif($o->scheduled_for)
-                            {{ $o->scheduled_for->format('d/m/Y H:i') }}
-                        @else
-                            —
-                        @endif
-                        <div class="small">
-                            {{ $o->fulfillment_type?->label() ?? 'Retirada' }}
-                        </div>
+                        <a class="admin-cell-link" href="{{ $orderUrl }}">
+                            <span class="fw-semibold">{{ $o->customer_name }}</span>
+                            <span class="text-body-secondary small">{{ $o->customer_phone ?: '—' }}</span>
+                        </a>
                     </td>
 
                     <td>
-                        <x-status-badge :status="$o->status" />
+                        <a class="admin-cell-link text-body-secondary" href="{{ $orderUrl }}">
+                            @if(is_string(data_get($o->meta, 'scheduling.option.label')) && $o->scheduled_on)
+                                <span>{{ $o->scheduled_on->format('d/m/Y') }}</span>
+                                <span class="small">{{ data_get($o->meta, 'scheduling.option.label') }}</span>
+                            @elseif($o->scheduled_for)
+                                <span>{{ $o->scheduled_for->format('d/m/Y H:i') }}</span>
+                            @else
+                                <span>—</span>
+                            @endif
+                            <span class="small">{{ $o->fulfillment_type?->label() ?? 'Retirada' }}</span>
+                        </a>
                     </td>
 
                     <td>
-                        <x-status-badge :status="$o->payment_status" />
-                        <div class="text-body-secondary small">{{ $o->payment_method ?: '—' }}</div>
+                        <a class="admin-cell-link" href="{{ $orderUrl }}">
+                            <x-status-badge :status="$o->status" />
+                        </a>
                     </td>
 
-                    <td class="text-end fw-semibold">
-                        R$ {{ number_format($o->total_cents / 100, 2, ',', '.') }}
+                    <td>
+                        <a class="admin-cell-link" href="{{ $orderUrl }}">
+                            <x-status-badge :status="$o->payment_status" />
+                            <span class="text-body-secondary small">{{ $methodLabel }}</span>
+                        </a>
                     </td>
 
                     <td class="text-end">
-                        <x-btn outline size="sm"
-                               :href="route('tenant.admin.orders.show', ['tenant' => $tenant->slug, 'orderId' => $o->id])">
-                            Ver
-                        </x-btn>
+                        <a class="admin-cell-link fw-semibold" href="{{ $orderUrl }}">
+                            R$ {{ number_format($o->total_cents / 100, 2, ',', '.') }}
+                        </a>
+                    </td>
+
+                    <td class="text-end row-actions">
+                        @can('update', $o)
+                            <div class="dropdown">
+                                <button type="button"
+                                        class="btn btn-link btn-sm text-body-secondary text-decoration-none px-2"
+                                        data-bs-toggle="dropdown"
+                                        data-bs-config='{"popperConfig":{"strategy":"fixed"}}'
+                                        aria-expanded="false"
+                                        aria-label="Ações">
+                                    <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end">
+                                    @if($o->status === \App\Enums\OrderStatus::PENDING || $o->status === \App\Enums\OrderStatus::CONFIRMED)
+                                        <li>
+                                            <button type="button" class="dropdown-item text-danger"
+                                                    wire:click="setStatus('{{ $o->id }}', '{{ \App\Enums\OrderStatus::CANCELLED->value }}')"
+                                                    wire:confirm="Cancelar este pedido?">
+                                                <i class="fa-solid fa-ban fa-fw me-2" aria-hidden="true"></i>Cancelar pedido
+                                            </button>
+                                        </li>
+                                    @endif
+                                    @if($o->status === \App\Enums\OrderStatus::PENDING)
+                                        <li>
+                                            <button type="button" class="dropdown-item"
+                                                    wire:click="setStatus('{{ $o->id }}', '{{ \App\Enums\OrderStatus::CONFIRMED->value }}')">
+                                                <i class="fa-solid fa-check fa-fw me-2" aria-hidden="true"></i>Confirmar pedido
+                                            </button>
+                                        </li>
+                                    @endif
+                                    @if($o->status === \App\Enums\OrderStatus::CONFIRMED)
+                                        <li>
+                                            <button type="button" class="dropdown-item"
+                                                    wire:click="setStatus('{{ $o->id }}', '{{ \App\Enums\OrderStatus::DONE->value }}')">
+                                                <i class="fa-solid fa-circle-check fa-fw me-2" aria-hidden="true"></i>Concluir pedido
+                                            </button>
+                                        </li>
+                                    @endif
+                                    <li>
+                                        <a class="dropdown-item"
+                                           href="{{ route('tenant.admin.orders.invoice', ['tenant' => $tenant->slug, 'orderId' => $o->id]) }}">
+                                            <i class="fa-solid fa-file-arrow-down fa-fw me-2" aria-hidden="true"></i>Baixar fatura
+                                        </a>
+                                    </li>
+                                </ul>
+                            </div>
+                        @endcan
                     </td>
                 </tr>
             @endforeach

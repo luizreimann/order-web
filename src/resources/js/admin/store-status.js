@@ -1,24 +1,16 @@
-// Abrir/fechar a loja: `POST` em `data-store-status-url` (rota `tenant.admin.toggle-store-status`,
-// resposta `{ success, paused }`). Markup: <x-admin-store-actions> (sidebar e offcanvas).
+// Abrir/fechar a loja: POST em data-store-status-url (rota tenant.admin.toggle-store-status,
+// resposta { success, paused }). O botão é a ação do Dashboard (storeStatusBtn), não da sidebar.
 import { showToast } from './toast';
 import { setTooltipTitle } from './tooltips';
 
-// ids do markup (sufixo Mobile = offcanvas)
-const BUTTON_PAIRS = [
-    ['storeStatusBtn', 'storeStatusIcon'],
-    ['storeStatusBtnMobile', 'storeStatusIconMobile'],
-];
-
 function render(trigger, paused) {
-    BUTTON_PAIRS.forEach(([btnId, iconId]) => {
-        const btn = document.getElementById(btnId);
-        const icon = document.getElementById(iconId);
-        if (!btn || !icon) return;
+    const btn = document.getElementById('storeStatusBtn');
+    const icon = document.getElementById('storeStatusIcon');
+    if (!btn || !icon) return;
 
-        btn.className = `btn btn-outline-${paused ? 'danger' : 'success'} btn-sm d-flex align-items-center justify-content-center`;
-        setTooltipTitle(btn, paused ? trigger.dataset.labelPaused : trigger.dataset.labelOpen);
-        icon.className = `fa-solid fa-${paused ? 'lock' : 'lock-open'}`;
-    });
+    icon.classList.remove('fa-lock', 'fa-lock-open');
+    icon.classList.add(paused ? 'fa-lock' : 'fa-lock-open');
+    setTooltipTitle(btn, paused ? trigger.dataset.labelPaused : trigger.dataset.labelOpen);
 }
 
 async function toggleStoreStatus(trigger) {
@@ -35,7 +27,7 @@ async function toggleStoreStatus(trigger) {
         if (data.success) {
             render(trigger, data.paused);
             showToast(
-                data.paused ? 'Loja fechada! Pedidos pausados.' : 'Loja aberta! Aceitando pedidos.',
+                data.paused ? 'A loja aparece fechada.' : 'A loja aparece aberta.',
                 data.paused ? 'warning' : 'success',
             );
         }

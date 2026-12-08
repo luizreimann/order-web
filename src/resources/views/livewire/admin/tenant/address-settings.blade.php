@@ -1,9 +1,5 @@
 <div class="vstack gap-3">
-    <x-page-header title="Endereço" subtitle="Localização do seu estabelecimento" />
-
-    @if (session('status'))
-        <div class="alert alert-success mb-0">{{ session('status') }}</div>
-    @endif
+    <x-page-header title="Endereço" subtitle="Grava o endereço da loja." />
 
     <x-card>
         <form wire:submit.prevent="save" class="row g-3">

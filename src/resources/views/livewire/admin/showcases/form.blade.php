@@ -1,20 +1,10 @@
 <div class="vstack gap-3">
     <x-page-header :title="$showcaseModel ? 'Editar vitrine' : 'Nova vitrine'" :subtitle="$tenant->name">
-        <x-slot:actions>
-            <x-btn variant="secondary" outline
-                   :href="route('tenant.admin.showcases.index', ['tenant' => $tenant->slug])">
-                Voltar
-            </x-btn>
-        </x-slot:actions>
+        <x-slot:breadcrumb>
+            <li class="breadcrumb-item"><a href="{{ route('tenant.admin.showcases.index', ['tenant' => $tenant->slug]) }}">Vitrines</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{ $showcaseModel ? $name : 'Novo' }}</li>
+        </x-slot:breadcrumb>
     </x-page-header>
-
-    @if (session('status'))
-        <div class="alert alert-success mb-0">{{ session('status') }}</div>
-    @endif
-
-    @if (session('error'))
-        <div class="alert alert-danger mb-0">{{ session('error') }}</div>
-    @endif
 
     <x-card>
         <form wire:submit.prevent="save" class="row g-3">
@@ -86,7 +76,9 @@
                                     </span>
                                 </x-form-check>
                             @empty
-                                <div class="text-body-secondary">Nenhum produto ativo encontrado.</div>
+                                <x-empty-state message="Nenhum produto ativo encontrado.">
+                                    Ative um em <a href="{{ route('tenant.admin.products.index', ['tenant' => $tenant->slug]) }}">Produtos</a>.
+                                </x-empty-state>
                             @endforelse
                         </div>
                     </x-form-field>

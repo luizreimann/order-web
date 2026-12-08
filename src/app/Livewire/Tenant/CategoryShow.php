@@ -46,6 +46,7 @@ class CategoryShow extends Component
                 'slug' => $p->slug,
                 'price_cents' => (int) $p->price_cents,
                 'image_url' => $imagePath ? Storage::url($imagePath) : null,
+                'out_of_stock' => $p->isOutOfStock(),
             ];
         })->all();
 

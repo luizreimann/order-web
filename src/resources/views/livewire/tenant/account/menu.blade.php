@@ -15,5 +15,9 @@
                 Pedidos
             </a>
         </div>
+        <hr class="my-2">
+        <button type="button" class="list-group-item list-group-item-action border-0" wire:click="logout">
+            Sair
+        </button>
     </div>
 </x-card>

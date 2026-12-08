@@ -6,13 +6,7 @@
 
         <div class="col-12 col-md-9">
             <div class="vstack gap-4">
-                <x-page-header :title="'Olá, '.($customer->name ?: 'Cliente').'!'" subtitle="Bem-vindo à sua área do cliente.">
-                    <x-slot:actions>
-                        <x-btn variant="secondary" outline wire:click="logout">
-                            Sair
-                        </x-btn>
-                    </x-slot:actions>
-                </x-page-header>
+                <x-page-header :title="'Olá, '.($customer->name ?: 'Cliente').'!'" subtitle="Bem-vindo à sua área do cliente." />
 
                 <x-card>
                     <div class="row g-3">

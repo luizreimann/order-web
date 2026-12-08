@@ -9,15 +9,17 @@ use App\Services\CartService;
 use App\Support\TenantHelper;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Feature\Components\Support\RendersComponents;
 use Tests\TestCase;
 
 /**
  * Carrinho: abaixo do pedido mínimo mostra o aviso e bloqueia o botão do checkout. Cabeçalho da
- * loja: só fala de taxa e tempo de entrega quando a loja realmente entrega.
+ * loja: só fala de taxa e tempo de entrega quando a loja realmente entrega. Logo e ações
+ * ficam na mesma linha; prazo, taxa e mínimo ficam abaixo. Carrinho e conta continuam visíveis.
  */
 class CartMinimumAndHeaderTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, RendersComponents;
 
     private function tenant(array $settings): Tenant
     {
@@ -132,5 +134,65 @@ class CartMinimumAndHeaderTest extends TestCase
         $tenant = $this->tenant([]);
 
         $this->get('/'.$tenant->slug)->assertOk()->assertDontSee('Pedido mín.')->assertDontSee('min</');
+    }
+
+    public function test_the_header_keeps_the_actions_on_the_logo_line(): void
+    {
+        $this->withoutVite();
+        $tenant = $this->tenant([]);
+
+        $html = $this->get('/'.$tenant->slug)->assertOk()
+            ->assertSee('Aberto')
+            ->assertDontSee('Pedido mín.')
+            ->assertDontSee('fa-truck')
+            ->assertDontSee('min</')
+            ->getContent();
+
+        $row = $this->first($html, '//header//a[@title="Carrinho"]/ancestor::div['.$this->hasClass('justify-content-between').'][1]');
+        $this->assertContains('d-flex', $this->classes($row));
+        $this->assertContains('flex-nowrap', $this->classes($row));
+        $this->assertNotContains('flex-wrap', $this->classes($row));
+        $this->assertSame(1, $this->countNodes($html, '//header//div['.$this->hasClass('flex-nowrap').']['.$this->hasClass('justify-content-between').']//span['.$this->hasClass('badge')."][normalize-space()='Aberto']"));
+        $this->assertSame(1, $this->countNodes($html, '//header//*[@title="Minha Conta"]/ancestor::div['.$this->hasClass('flex-nowrap').']['.$this->hasClass('justify-content-between').'][1]'));
+
+        $cart = $this->first($html, '//header//a[@title="Carrinho"]');
+        $account = $this->first($html, '//header//*[@title="Minha Conta"]');
+        $this->assertStringContainsString('/loja-c/carrinho', $cart->getAttribute('href'));
+        $this->assertSame('button', strtolower($account->tagName));
+        $this->assertTrue($account->hasAttribute('data-open-login'));
+        $this->assertFalse($account->hasAttribute('href'));
+        $this->assertNotContains('d-none', $this->classes($cart));
+        $this->assertNotContains('d-none', $this->classes($account));
+        $this->assertSame(1, $this->countNodes($html, '//header//a[@title="Carrinho"]//i['.$this->hasClass('fa-shopping-cart').']'));
+        $this->assertSame(1, $this->countNodes($html, '//header//*[@title="Minha Conta"]//i['.$this->hasClass('fa-user').']'));
+
+        foreach (['Carrinho' => 'Carrinho', 'Conta' => 'Minha Conta', 'Horário' => 'Horário e Contato'] as $label => $title) {
+            $text = $this->first($html, '//header//*[@title="'.$title.'"]/span[normalize-space()="'.$label.'"]');
+            $this->assertContains('d-none', $this->classes($text));
+            $this->assertContains('d-md-inline', $this->classes($text));
+        }
+
+        $this->assertSame(1, $this->countNodes($html, '//header//span['.$this->hasClass('badge')."][normalize-space()='Aberto']"));
+        $this->assertSame(0, $this->countNodes($html, '//header//div['.$this->hasClass('text-muted').']['.$this->hasClass('small').']'));
+
+        $tenant->update(['settings' => ['delivery' => [
+            'enabled' => true,
+            'estimated_time_minutes' => 45,
+            'default_fee_cents' => 700,
+            'minimum_order_cents' => 2000,
+        ]]]);
+
+        $withDelivery = $this->get('/'.$tenant->slug)->assertOk()
+            ->assertSee('Aberto')
+            ->assertSee('45 min')
+            ->assertSee('R$ 7,00')
+            ->assertSee('Pedido mín. R$ 20,00')
+            ->getContent();
+
+        $this->assertContains('flex-nowrap', $this->classes($this->first($withDelivery, '//header//a[@title="Carrinho"]/ancestor::div['.$this->hasClass('justify-content-between').'][1]')));
+        $this->assertSame(0, $this->countNodes($withDelivery, '//header//div['.$this->hasClass('flex-nowrap').']['.$this->hasClass('justify-content-between').']//div['.$this->hasClass('text-muted').']['.$this->hasClass('small').']'));
+        $this->assertSame(1, $this->countNodes($withDelivery, '//header//div['.$this->hasClass('text-muted').']['.$this->hasClass('small').']'));
+        $this->assertStringContainsString('/loja-c/carrinho', $this->first($withDelivery, '//header//a[@title="Carrinho"]')->getAttribute('href'));
+        $this->assertTrue($this->first($withDelivery, '//header//*[@title="Minha Conta"]')->hasAttribute('data-open-login'));
     }
 }

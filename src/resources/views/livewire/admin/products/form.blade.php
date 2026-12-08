@@ -1,20 +1,12 @@
 <div class="vstack gap-3">
     <x-page-header :title="$productModel ? 'Editar produto' : 'Novo produto'" :subtitle="$tenant->name">
-        <x-slot:actions>
-            <x-btn variant="secondary" outline
-                   :href="route('tenant.admin.products.index', ['tenant' => $tenant->slug])">
-                Voltar
-            </x-btn>
-        </x-slot:actions>
+        <x-slot:breadcrumb>
+            <li class="breadcrumb-item"><a href="{{ route('tenant.admin.products.index', ['tenant' => $tenant->slug]) }}">Produtos</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{ $productModel ? $name : 'Novo' }}</li>
+        </x-slot:breadcrumb>
     </x-page-header>
 
     <x-card>
-        @if (session('status'))
-            <div class="alert alert-success">
-                {{ session('status') }}
-            </div>
-        @endif
-
         <form wire:submit.prevent="save" class="row g-3">
 
             <div class="col-12">
@@ -92,9 +84,9 @@
             <div class="col-12">
                 <x-form-field type="group" name="category_ids" label="Categorias">
                     @if($categories->isEmpty())
-                        <div class="text-body-secondary small">
-                            Nenhuma categoria cadastrada. Crie uma em <a href="{{ route('tenant.admin.categories.index', ['tenant' => $tenant->slug]) }}">Categorias</a>.
-                        </div>
+                        <x-empty-state message="Nenhuma categoria cadastrada.">
+                            Crie uma em <a href="{{ route('tenant.admin.categories.index', ['tenant' => $tenant->slug]) }}">Categorias</a>.
+                        </x-empty-state>
                     @else
                         <div class="row g-2">
                             @foreach($categories as $cat)

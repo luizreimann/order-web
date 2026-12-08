@@ -1,6 +1,7 @@
 {{--
-    <x-card> — container padrão (E4.2): `card shadow-sm`, SEM margem própria (quem
-    posiciona é o container: `vstack gap-3`, `col-*`).
+    <x-card> — container padrão (E4.2): `card`, SEM margem própria (quem
+    posiciona é o container: `vstack gap-3`, `col-*`). Borda, raio e sombra
+    larga vêm de app.css (não de `shadow-sm`, que tem !important).
 
     Props:
       flush  corpo sem `card-body` (sem padding) — para tabela/lista embutida.
@@ -21,7 +22,7 @@
 --}}
 @props(['flush' => false, 'muted' => false, 'full' => false, 'header' => null, 'footer' => null])
 
-<div {{ $attributes->class(['card', 'shadow-sm', 'bg-body-tertiary' => $muted, 'h-100' => $full]) }}>
+<div {{ $attributes->class(['card', 'bg-body-tertiary' => $muted, 'h-100' => $full]) }}>
     @if ($header !== null && ! $header->isEmpty())
         <div class="card-header">{{ $header }}</div>
     @endif

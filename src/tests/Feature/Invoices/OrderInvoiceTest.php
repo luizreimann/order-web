@@ -643,7 +643,7 @@ class OrderInvoiceTest extends TestCase
         $this->assertSame(50, (int) $anonymous->fresh()->number);
     }
 
-    public function test_the_store_order_page_links_the_invoice_and_the_list_does_not(): void
+    public function test_the_store_order_page_and_the_list_link_the_invoice(): void
     {
         $this->withoutVite();
 
@@ -663,14 +663,16 @@ class OrderInvoiceTest extends TestCase
 
         $this->assertSame(1, substr_count($show, 'Baixar fatura'));
         $this->assertStringContainsString($href, $show);
-        $this->assertStringContainsString('Voltar', $show);
+        $this->assertStringContainsString('fa-file-arrow-down', $show);
+        $this->assertStringNotContainsString('Voltar', $show);
         $this->assertStringContainsString('Atualizar', $show);
         $this->assertStringContainsString('Enviar mensagem via WhatsApp', $show);
         $this->assertStringNotContainsString('/pedidos/'.$order->number.'/fatura', $show);
 
         $list = $this->get('/padaria/admin/pedidos')->assertOk()->getContent();
-        $this->assertStringNotContainsString('Baixar fatura', $list);
-        $this->assertStringNotContainsString('/fatura', $list);
+        $this->assertStringContainsString('Baixar fatura', $list);
+        $this->assertStringContainsString($href, $list);
+        $this->assertStringNotContainsString('/pedidos/'.$order->number.'/fatura', $list);
     }
 
     /**

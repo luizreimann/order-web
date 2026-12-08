@@ -1,9 +1,5 @@
 <div class="vstack gap-3">
-    <x-page-header title="WhatsApp" subtitle="Avisos de pedido pelo número da loja" />
-
-    @if (session('status'))
-        <div class="alert alert-success mb-0">{{ session('status') }}</div>
-    @endif
+    <x-page-header title="WhatsApp" subtitle="Grava os avisos de pedido pelo número da loja." />
 
     <x-card>
         @if ($polls)

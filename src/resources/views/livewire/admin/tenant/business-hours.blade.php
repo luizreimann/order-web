@@ -1,17 +1,14 @@
 <div class="vstack gap-3">
-    <x-page-header title="Horário de Funcionamento" subtitle="Configure quando sua loja está aberta">
+    <x-page-header title="Horário de Funcionamento" subtitle="Grava os dias e horários em que a loja aparece aberta.">
         <x-slot:actions>
             @if($enabled && $auto_close)
                 <x-btn :variant="$paused ? 'success' : 'warning'" wire:click="togglePause">
+                    <x-slot:icon><i class="fa-solid {{ $paused ? 'fa-lock-open' : 'fa-lock' }}"></i></x-slot:icon>
                     {{ $paused ? 'Reabrir Loja' : 'Pausar Pedidos' }}
                 </x-btn>
             @endif
         </x-slot:actions>
     </x-page-header>
-
-    @if (session('status'))
-        <div class="alert alert-success mb-0">{{ session('status') }}</div>
-    @endif
 
     <x-card>
         <form wire:submit.prevent="save">
@@ -51,10 +48,10 @@
 
                 @foreach($this->days as $day => $label)
                     <div class="row g-2 align-items-center mb-2">
-                        <div class="col-3">
+                        <div class="col-12 col-md-3">
                             <strong>{{ $label }}</strong>
                         </div>
-                        <div class="col-2">
+                        <div class="col-12 col-md-2">
                             <x-form-field type="time" name="schedule.{{ $day }}.open"
                                           id="schedule_{{ $day }}_open"
                                           class="form-control-sm"
@@ -62,7 +59,7 @@
                                           :disabled="$schedule[$day]['closed'] ?? false" />
                         </div>
                         <div class="col-auto text-muted">às</div>
-                        <div class="col-2">
+                        <div class="col-12 col-md-2">
                             <x-form-field type="time" name="schedule.{{ $day }}.close"
                                           id="schedule_{{ $day }}_close"
                                           class="form-control-sm"

@@ -2,6 +2,7 @@
     <x-page-header title="Categorias" subtitle="Organize seus produtos">
         <x-slot:actions>
             <x-btn :href="route('tenant.admin.categories.create', ['tenant' => $tenant->slug])">
+                <x-slot:icon><i class="fa-solid fa-plus"></i></x-slot:icon>
                 Nova categoria
             </x-btn>
         </x-slot:actions>
@@ -44,17 +45,20 @@
             </x-slot:head>
 
             @foreach ($categories as $cat)
-                <tr>
+                @php($categoryUrl = route('tenant.admin.categories.edit', ['tenant' => $tenant->slug, 'categoryId' => $cat->id]))
+                <tr class="admin-row-link">
                     <td>
-                        <div class="fw-semibold">{{ $cat->name }}</div>
-                        <div class="text-body-secondary small">Ordem: {{ $cat->sort_order }}</div>
+                        <a class="admin-cell-link" href="{{ $categoryUrl }}">
+                            <span class="fw-semibold">{{ $cat->name }}</span>
+                            <span class="text-body-secondary small">Ordem: {{ $cat->sort_order }}</span>
+                        </a>
                     </td>
 
-                    <td class="text-body-secondary">
-                        {{ $cat->slug ?: '—' }}
+                    <td>
+                        <a class="admin-cell-link text-body-secondary" href="{{ $categoryUrl }}">{{ $cat->slug ?: '—' }}</a>
                     </td>
 
-                    <td>
+                    <td class="row-keep">
                         <a href="{{ route('tenant.admin.products.index', ['tenant' => $tenant->slug, 'category' => $cat->id]) }}"
                            class="badge bg-primary text-decoration-none fs-0-9">
                             <i class="fa-solid fa-box me-1"></i> {{ $cat->products_count }}
@@ -62,31 +66,44 @@
                     </td>
 
                     <td>
-                        <x-status-badge :active="$cat->is_active" :label="$cat->is_active ? 'Ativa' : 'Inativa'" />
+                        <a class="admin-cell-link" href="{{ $categoryUrl }}">
+                            <x-status-badge :active="$cat->is_active" :label="$cat->is_active ? 'Ativa' : 'Inativa'" />
+                        </a>
                     </td>
 
-                    <td class="text-end">
-                        <div class="btn-group">
-                            <x-btn outline size="sm"
-                                   :href="route('tenant.admin.categories.edit', ['tenant' => $tenant->slug, 'categoryId' => $cat->id])">
-                                Editar
-                            </x-btn>
+                    <td class="text-end row-actions">
+                        @canany(['update', 'delete'], $cat)
+                            <div class="dropdown">
+                                <button type="button"
+                                        class="btn btn-link btn-sm text-body-secondary text-decoration-none px-2"
+                                        data-bs-toggle="dropdown"
+                                        data-bs-config='{"popperConfig":{"strategy":"fixed"}}'
+                                        aria-expanded="false"
+                                        aria-label="Ações">
+                                    <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end">
+                                    @can('update', $cat)
+                                        <li>
+                                            <button type="button" class="dropdown-item"
+                                                    wire:click="toggleActive('{{ $cat->id }}')">
+                                                <i class="fa-solid {{ $cat->is_active ? 'fa-toggle-off' : 'fa-toggle-on' }} fa-fw me-2" aria-hidden="true"></i>{{ $cat->is_active ? 'Desativar' : 'Ativar' }}
+                                            </button>
+                                        </li>
+                                    @endcan
 
-                            @can('update', $cat)
-                            <x-btn variant="secondary" outline size="sm"
-                                   wire:click="toggleActive('{{ $cat->id }}')">
-                                {{ $cat->is_active ? 'Desativar' : 'Ativar' }}
-                            </x-btn>
-                            @endcan
-
-                            @can('delete', $cat)
-                            <x-btn variant="danger" outline size="sm"
-                                   wire:click="delete('{{ $cat->id }}')"
-                                   wire:confirm="Excluir esta categoria?">
-                                Excluir
-                            </x-btn>
-                            @endcan
-                        </div>
+                                    @can('delete', $cat)
+                                        <li>
+                                            <button type="button" class="dropdown-item text-danger"
+                                                    wire:click="delete('{{ $cat->id }}')"
+                                                    wire:confirm="Excluir esta categoria?">
+                                                <i class="fa-solid fa-trash fa-fw me-2" aria-hidden="true"></i>Excluir
+                                            </button>
+                                        </li>
+                                    @endcan
+                                </ul>
+                            </div>
+                        @endcanany
                     </td>
                 </tr>
             @endforeach

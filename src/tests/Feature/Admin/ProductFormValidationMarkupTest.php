@@ -92,7 +92,7 @@ class ProductFormValidationMarkupTest extends TestCase
 
         $message = trim($this->first($html, "//*[@id='name']/following-sibling::div[contains(@class,'invalid-feedback')]")->textContent);
 
-        $this->assertSame(trans('validation.required', ['attribute' => 'name']), $message);
+        $this->assertSame(trans('validation.required', ['attribute' => trans('validation.attributes.name')]), $message);
     }
 
     public function test_only_the_invalid_field_is_marked(): void

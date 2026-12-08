@@ -1,21 +1,19 @@
 import Splide from '@splidejs/splide';
 
+// Sem padding de espiada: só entra card inteiro. O que não cabe vai no passo da seta.
 const options = {
     type: 'slide',
     perPage: 3,
     perMove: 1,
     gap: '1rem',
-    padding: { right: '5rem' },
     arrows: true,
     pagination: false,
     breakpoints: {
         768: {
             perPage: 1,
-            padding: { right: '3rem' },
         },
         1024: {
             perPage: 2,
-            padding: { right: '4rem' },
         },
     },
 };

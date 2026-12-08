@@ -1,11 +1,16 @@
-<div class="vstack gap-3">
-    <x-page-header title="Retirada e Entrega" subtitle="Como o cliente recebe, taxas, bairros e pedido mínimo" />
-
-    @if (session('status'))
-        <div class="alert alert-success mb-0">{{ session('status') }}</div>
-    @endif
-
-    <form wire:submit.prevent="save" class="vstack gap-3">
+{{-- A barra some quando o formulário está igual ao que a página abriu. Um roundtrip
+     (adicionar bairro) já atualiza o snapshot, mas o save() ainda não gravou:
+     a base só troca no toast de sucesso. O wire:ignore.self impede o morph de
+     repor o display:none do HTML. --}}
+<form wire:submit.prevent="save" class="vstack gap-3 pb-5"
+      x-data="{ saveBase: null }"
+      x-on:admin-toast.window="if (($event.detail.message || '') === 'Configurações de entrega salvas com sucesso!') saveBase = null">
+    <x-page-header title="Retirada e Entrega" subtitle="Grava retirada, entrega, taxas, bairros e o pedido mínimo." sticky>
+        <x-slot:actions style="display: none !important" wire:ignore.self
+                        x-effect="const now = JSON.stringify([$wire.minimum_order, $wire.default_fee, $wire.estimated_time_minutes, $wire.free_delivery_above, $wire.pickup_enabled, $wire.pickup_fee, $wire.delivery_enabled, $wire.regions]); if (saveBase === null) saveBase = now; $el.style.setProperty('display', now === saveBase ? 'none' : 'flex', 'important')">
+            <x-btn type="submit" loading="save">Salvar</x-btn>
+        </x-slot:actions>
+    </x-page-header>
         <x-card>
             <div class="vstack gap-3">
                 <x-section-title>Pedido mínimo</x-section-title>
@@ -90,7 +95,9 @@
                                 </div>
                             </div>
                         @empty
-                            <div class="text-body-secondary">Nenhum bairro cadastrado.</div>
+                            <x-empty-state message="Nenhum bairro cadastrado.">
+                                Adicione um bairro.
+                            </x-empty-state>
                         @endforelse
 
                         <div>
@@ -107,8 +114,4 @@
             <div class="alert alert-danger mb-0" role="alert">{{ $message }}</div>
         @enderror
 
-        <div>
-            <x-btn type="submit" loading="save">Salvar</x-btn>
-        </div>
-    </form>
-</div>
+</form>

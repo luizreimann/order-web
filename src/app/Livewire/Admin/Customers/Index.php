@@ -37,6 +37,8 @@ class Index extends Component
 
         $c->is_active = ! $c->is_active;
         $c->save();
+
+        session()->flash('status', $c->is_active ? 'Cliente ativado.' : 'Cliente desativado.');
     }
 
     public function delete(string $customerId): void
@@ -50,6 +52,8 @@ class Index extends Component
 
         // Soft delete (E2.5): o histórico de pedidos continua apontando para o cliente.
         $c->delete();
+
+        session()->flash('status', 'Cliente excluído.');
     }
 
     protected function authorizeView(): void

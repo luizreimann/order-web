@@ -25,7 +25,9 @@ use App\Policies\ProductPolicy;
 use App\Policies\ShowcasePolicy;
 use App\Policies\TenantPolicy;
 use App\Services\CustomerAuthService;
+use App\Livewire\Admin\Concerns\FlashesToast;
 use App\Support\TenantContext;
+use Livewire\ComponentHookRegistry;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -50,6 +52,9 @@ class AppServiceProvider extends ServiceProvider
         // Resolver de gateways de pagamento (D4/E3.5). Singleton: só guarda as fábricas e as
         // instâncias (sem estado de requisição) dos gateways registrados.
         $this->app->singleton(PaymentGatewayManager::class);
+
+        // Antes do boot do Livewire: o registro dos hooks já fechou a lista.
+        ComponentHookRegistry::register(FlashesToast::class);
     }
 
     /**

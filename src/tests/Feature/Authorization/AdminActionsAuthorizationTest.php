@@ -122,6 +122,12 @@ class AdminActionsAuthorizationTest extends TestCase
                 return ["/tenant-a/admin/pedidos/{$o->id}", 'admin.orders.show', 'updateStatus', [], ['status' => 'confirmed'],
                     fn () => $this->assertSame(OrderStatus::CONFIRMED, Order::query()->findOrFail($o->id)->status),
                     fn () => $this->assertSame(OrderStatus::PENDING, Order::query()->findOrFail($o->id)->status)];
+            case 'orders.setStatus':
+                $o = Order::factory()->create(['tenant_id' => $a->id]);
+
+                return ['/tenant-a/admin/pedidos', 'admin.orders', 'setStatus', [$o->id, 'confirmed'], [],
+                    fn () => $this->assertSame(OrderStatus::CONFIRMED, Order::query()->findOrFail($o->id)->status),
+                    fn () => $this->assertSame(OrderStatus::PENDING, Order::query()->findOrFail($o->id)->status)];
             case 'settings.save':
                 return ['/tenant-a/admin/configuracoes', 'admin.tenant.settings', 'save', [], ['slug' => 'novo-slug-a'],
                     fn () => $this->assertSame('novo-slug-a', Tenant::query()->findOrFail($a->id)->slug),
@@ -165,7 +171,7 @@ class AdminActionsAuthorizationTest extends TestCase
             'categories.toggleActive', 'categories.delete',
             'customers.toggleActive', 'customers.delete',
             'showcases.toggleActive', 'showcases.delete', 'showcases.updateOrder',
-            'orders.updateStatus',
+            'orders.updateStatus', 'orders.setStatus',
             'settings.save',
             'payment.saveIntegrations', 'payment.saveMethods', 'payment.toggleMethod',
             'payment.updateMethodLabel', 'payment.updateMethodInstructions', 'payment.updatePixKey',
@@ -263,6 +269,12 @@ class AdminActionsAuthorizationTest extends TestCase
         // Tampering do snapshot é barrado pelo checksum do Livewire; o id de outro
         // tenant na URL do próprio tenant A dá 404 (TenantScope + forTenant).
         $this->get("/tenant-a/admin/pedidos/{$orderB->id}")->assertNotFound();
+
+        $snapshot = $this->snapshotFor($this->get('/tenant-a/admin/pedidos')->assertOk()->getContent(), 'admin.orders');
+        $this->assertContains(
+            $this->callLivewire($snapshot, 'setStatus', [$orderB->id, 'confirmed'])->getStatusCode(),
+            [403, 404],
+        );
 
         $this->assertSame(OrderStatus::PENDING, Order::withoutTenantScope()->findOrFail($orderB->id)->status);
     }

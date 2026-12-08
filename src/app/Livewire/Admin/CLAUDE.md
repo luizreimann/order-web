@@ -44,15 +44,15 @@ Formulário: nome obrigatório, e-mail opcional, telefone opcional porém `Phone
 
 ## Pedido
 
-Lista no máximo 200. Busca: número se o termo é só dígitos, senão `ilike` em `customer_name` e `customer_phone`. `status` e `payment` fora do enum não entram na query. Ordenação: `newest` (padrão), `oldest`, `total_desc`.
+Lista no máximo 200. Busca: número se o termo é só dígitos, senão `ilike` em `customer_name` e `customer_phone`. `status` e `payment` fora do enum não entram na query. Ordenação: `newest` (padrão), `oldest`, `total_desc`. O método na lista é `PaymentMethod::label()`; código fora do enum continua o texto gravado. `setStatus` confirma a partir de pendente, conclui a partir de confirmado e cancela a partir de pendente ou confirmado. Os três passam por `OrderService::updateOrder` e não mudam pagamento nem método. Transição fora dessa lista não grava. A fatura da lista aponta para `tenant.admin.orders.invoice`.
 
-A ficha não cria nem apaga pedido e não mexe em itens nem totais. A ficha lista o código e o desconto de cada cupom e não edita esses números. A ficha mostra o CPF gravado com `CpfCnpj::format` quando `customer_document` tem valor; sem CPF, a linha não aparece. Não edita o campo. `updateStatus` valida `OrderStatus` e `PaymentStatus` e chama `OrderService::updateOrder`. Cancelar devolve estoque uma vez; sair de cancelado baixa de novo e, sem saldo, o erro fica no campo `status` e o pedido não muda. Reabrir pedido de um dia lotado falha no campo `status` e o pedido segue cancelado. `payment_method` é string livre até 50 caracteres, não o enum. Dá para marcar `paid` por aqui sem passar pelo gateway. A ficha tem o campo «Enviar mensagem via WhatsApp»; o envio não muda status, pagamento, observação nem cliente; a ficha continua sem decidir o texto do aviso automático. Baixar fatura fica nas ações do cabeçalho e aponta para `tenant.admin.orders.invoice`; o download não muda status, pagamento, observação nem a mensagem.
+A ficha não cria nem apaga pedido e não mexe em itens nem totais. A ficha lista o código e o desconto de cada cupom e não edita esses números. A ficha mostra o CPF gravado com `CpfCnpj::format` quando `customer_document` tem valor; sem CPF, a linha não aparece. Não edita o campo. `updateStatus` valida `OrderStatus` e `PaymentStatus` e chama `OrderService::updateOrder`. Cancelar devolve estoque uma vez; sair de cancelado baixa de novo e, sem saldo, o erro fica no campo `status` e o pedido não muda. Reabrir pedido de um dia lotado falha no campo `status` e o pedido segue cancelado. `payment_method` é string livre até 50 caracteres, não o enum. Dá para marcar `paid` por aqui sem passar pelo gateway. A ficha tem o campo «Enviar mensagem via WhatsApp»; o envio não muda status, pagamento, observação nem cliente; a ficha continua sem decidir o texto do aviso automático. Baixar fatura fica nas ações da ficha e da lista e aponta para `tenant.admin.orders.invoice`; o download não muda status, pagamento, observação nem a mensagem.
 
 A lista e a ficha mostram `scheduled_on` em `d/m/Y` e o `label` do snapshot (`meta.scheduling.option.label`). Não formatam `scheduled_for` quando há snapshot. Pedido só com `scheduled_for` segue `d/m/Y H:i`. A ficha não edita o dia. `updateStatus` não ganha campo de data.
 
 ## Dashboard
 
-`/admin` autoriza `TenantPolicy::view` (`dashboard.view`). Não agrega pedido nem catálogo no componente.
+`/admin` autoriza `TenantPolicy::view` (`dashboard.view`). Não agrega pedido nem catálogo no componente. O botão de pausa só entra quando `business_hours.enabled` e `business_hours.auto_close` estão ligados, a mesma condição do botão de Horários.
 
 ## Como Usar
 

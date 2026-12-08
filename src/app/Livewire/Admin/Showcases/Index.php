@@ -31,6 +31,8 @@ class Index extends Component
 
         $showcase->is_active = ! $showcase->is_active;
         $showcase->save();
+
+        session()->flash('status', $showcase->is_active ? 'Vitrine ativada.' : 'Vitrine desativada.');
     }
 
     public function delete(string $showcaseId): void
@@ -43,6 +45,8 @@ class Index extends Component
         $this->authorize('delete', $showcase);
 
         $showcase->delete();
+
+        session()->flash('status', 'Vitrine excluída.');
     }
 
     public function updateOrder(array $orderedIds): void

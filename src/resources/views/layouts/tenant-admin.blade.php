@@ -18,6 +18,12 @@
                 t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
             }
             document.documentElement.setAttribute('data-bs-theme', t);
+            window.addEventListener('admin-toast', function (event) {
+                var detail = event.detail || {};
+                if (!detail.message) return;
+                if (window.__toastReady) window.__toastReady(detail);
+                else (window.__toastQueue = window.__toastQueue || []).push(detail);
+            });
         })();
     </script>
 
@@ -26,76 +32,81 @@
     @livewireStyles
 </head>
 
-<body class="bg-body text-body">
+<body class="bg-body-tertiary text-body">
 <div class="admin-shell d-flex min-vh-100">
 
-    {{-- Sidebar (desktop) --}}
-    <aside class="admin-sidebar bg-body-tertiary border-end d-none d-lg-flex flex-column p-3">
-        <div class="mb-3 d-flex align-items-start justify-content-between gap-2">
-            <div>
-                <div class="fw-semibold">{{ $currentTenant->name }}</div>
-            </div>
-
-            <div class="d-flex gap-2">
-                <x-admin-store-actions />
-            </div>
+    {{-- Faixa escura (desktop). A cor mora em admin.css e não segue o tema. --}}
+    <aside class="admin-sidebar d-none d-lg-flex flex-column">
+        <div class="admin-sidebar-head">
+            <x-admin-store-actions />
         </div>
 
-        <x-admin-nav />
+        <div class="admin-sidebar-scroll">
+            <div class="admin-sidebar-fade admin-sidebar-fade-top" aria-hidden="true"></div>
+            <x-admin-nav />
+            <div class="admin-sidebar-fade admin-sidebar-fade-bottom" aria-hidden="true"></div>
+        </div>
 
-        <x-admin-account />
+        <div class="admin-sidebar-foot">
+            <x-admin-account />
+        </div>
     </aside>
 
     {{-- Main --}}
-    <div class="flex-grow-1 d-flex flex-column">
+    <div class="admin-main-col flex-grow-1 d-flex flex-column">
 
-        {{-- Topbar (mobile) --}}
-        <nav class="navbar bg-body-tertiary border-bottom d-lg-none px-3">
-            <div class="container-fluid px-0">
-                <div class="d-flex align-items-center gap-2">
-                    <button class="btn btn-outline-secondary btn-sm d-flex align-items-center justify-content-center size-38" type="button"
-                            data-bs-toggle="offcanvas" data-bs-target="#adminSidebarOffcanvas"
-                            aria-controls="adminSidebarOffcanvas" aria-label="Abrir menu">
-                        <i class="fa-solid fa-bars"></i>
-                    </button>
+        {{-- Barra do celular: a mesma faixa escura, e abre o drawer. --}}
+        <nav class="navbar admin-sidebar admin-mobile-bar d-lg-none px-3">
+            <div class="d-flex align-items-center gap-2">
+                <button class="btn btn-sm admin-chrome-btn d-flex align-items-center justify-content-center size-38 flex-shrink-0" type="button"
+                        data-bs-toggle="offcanvas" data-bs-target="#adminSidebarOffcanvas"
+                        aria-controls="adminSidebarOffcanvas" aria-label="Abrir menu">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
 
-                    <div>
-                        <div class="fw-semibold">{{ $currentTenant->name }}</div>
-                        <div class="text-muted small">/{{ $currentTenant->slug }}</div>
-                    </div>
-                </div>
-
-                <div class="d-flex align-items-center gap-2">
-                    <span class="text-muted small">
-                        Olá, {{ $tenantAdmin->name ?? '' }}!
-                    </span>
-                </div>
+                <div class="admin-store-name text-truncate">{{ $currentTenant->name }}</div>
             </div>
         </nav>
 
-        {{-- Sidebar (mobile offcanvas) --}}
-        <div class="offcanvas offcanvas-start d-lg-none" tabindex="-1" id="adminSidebarOffcanvas" aria-labelledby="adminSidebarOffcanvasLabel">
-            <div class="offcanvas-header justify-content-between">
-                <div>
-                    <div class="fw-semibold" id="adminSidebarOffcanvasLabel">{{ $currentTenant->name }}</div>
-                </div>
+        {{-- Drawer (mobile): a mesma faixa escura. --}}
+        <div class="offcanvas offcanvas-start admin-sidebar d-lg-none" tabindex="-1" id="adminSidebarOffcanvas" aria-label="{{ $currentTenant->name }}">
+            <div class="offcanvas-header admin-sidebar-head align-items-center gap-2">
+                <x-admin-store-actions />
 
-                <div class="d-flex align-items-center gap-2">
-                    <x-admin-store-actions mode="offcanvas" />
-
-                    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Fechar"></button>
-                </div>
+                <button type="button" class="btn-close flex-shrink-0" data-bs-dismiss="offcanvas" aria-label="Fechar"></button>
             </div>
 
-            <div class="offcanvas-body d-flex flex-column">
+            <div class="offcanvas-body admin-sidebar-scroll">
+                <div class="admin-sidebar-fade admin-sidebar-fade-top" aria-hidden="true"></div>
                 <x-admin-nav mode="offcanvas" />
+                <div class="admin-sidebar-fade admin-sidebar-fade-bottom" aria-hidden="true"></div>
+            </div>
 
+            <div class="admin-sidebar-foot">
                 <x-admin-account mode="offcanvas" />
             </div>
         </div>
 
-        <main class="container py-4">
-            {{ $slot }}
+        {{-- Coluna de leitura só no formulário de configuração. Lista, ficha e pagamento de pedido ficam na largura do miolo. --}}
+        <main class="admin-main flex-grow-1">
+            @if (request()->routeIs([
+                'tenant.admin.store-info',
+                'tenant.admin.customization',
+                'tenant.admin.address',
+                'tenant.admin.business-hours',
+                'tenant.admin.seo',
+                'tenant.admin.settings',
+                'tenant.admin.contact',
+                'tenant.admin.whatsapp',
+                'tenant.admin.social-links',
+                'tenant.admin.delivery',
+                'tenant.admin.scheduling',
+                'tenant.admin.payment-settings',
+            ]))
+                <div class="admin-settings-column">{{ $slot }}</div>
+            @else
+                {{ $slot }}
+            @endif
         </main>
 
     </div>
@@ -103,6 +114,8 @@
 
 @livewireScripts
 
+<x-request-loader />
+<x-confirm-modal />
 <x-toast-container />
 
 @stack('scripts')

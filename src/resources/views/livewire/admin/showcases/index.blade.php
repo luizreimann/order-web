@@ -3,29 +3,17 @@
         <x-slot:actions>
             @if($canCreate)
                 <x-btn :href="route('tenant.admin.showcases.create', ['tenant' => $tenant->slug])">
+                    <x-slot:icon><i class="fa-solid fa-plus"></i></x-slot:icon>
                     Nova vitrine
                 </x-btn>
             @else
                 <x-btn variant="secondary" disabled title="Limite de {{ \App\Models\Showcase::MAX_SHOWCASES_PER_TENANT }} vitrines atingido">
+                    <x-slot:icon><i class="fa-solid fa-plus"></i></x-slot:icon>
                     Nova vitrine
                 </x-btn>
             @endif
         </x-slot:actions>
     </x-page-header>
-
-    @if(session('status'))
-        <div class="alert alert-success alert-dismissible fade show mb-0" role="alert">
-            {{ session('status') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    @endif
-
-    @if(session('error'))
-        <div class="alert alert-danger alert-dismissible fade show mb-0" role="alert">
-            {{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    @endif
 
     <x-card flush>
         @if($showcases->isEmpty())
@@ -33,49 +21,60 @@
         @else
             <div class="list-group list-group-flush" id="showcaseList">
                 @foreach($showcases as $showcase)
-                    <div class="list-group-item d-flex align-items-center gap-3" data-id="{{ $showcase->id }}">
-                        <div class="drag-handle cursor-grab text-body-secondary">
+                    <div class="list-group-item d-flex flex-wrap align-items-center gap-3 position-relative" data-id="{{ $showcase->id }}">
+                        <div class="drag-handle cursor-grab text-body-secondary position-relative z-2">
                             <i class="fa-solid fa-grip-vertical"></i>
                         </div>
 
-                        <div class="flex-grow-1">
-                            <div class="fw-semibold">{{ $showcase->name }}</div>
-                            <div class="text-body-secondary small">
-                                {{ $types[$showcase->type] ?? $showcase->type }}
-                                @if($showcase->type === 'category' && $showcase->category)
-                                    — {{ $showcase->category->name }}
-                                @endif
-                                @if($showcase->type !== 'all')
-                                    <span class="ms-2">Máx: {{ $showcase->max_items }} itens</span>
-                                @endif
-                            </div>
-                        </div>
-
-                        <div>
+                        <a class="flex-grow-1 d-flex flex-wrap align-items-center gap-3 min-w-0 text-body text-decoration-none stretched-link"
+                           href="{{ route('tenant.admin.showcases.edit', ['tenant' => $tenant->slug, 'showcaseId' => $showcase->id]) }}">
+                            <span class="flex-grow-1 min-w-0">
+                                <span class="d-block fw-semibold">{{ $showcase->name }}</span>
+                                <span class="d-block text-body-secondary small">
+                                    {{ $types[$showcase->type] ?? $showcase->type }}
+                                    @if($showcase->type === 'category' && $showcase->category)
+                                        — {{ $showcase->category->name }}
+                                    @endif
+                                    @if($showcase->type !== 'all')
+                                        <span class="ms-2">Máx: {{ $showcase->max_items }} itens</span>
+                                    @endif
+                                </span>
+                            </span>
                             <x-status-badge :active="$showcase->is_active" :label="$showcase->is_active ? 'Ativa' : 'Inativa'" />
-                        </div>
+                        </a>
 
-                        <div class="btn-group">
-                            <x-btn outline size="sm"
-                                   :href="route('tenant.admin.showcases.edit', ['tenant' => $tenant->slug, 'showcaseId' => $showcase->id])">
-                                Editar
-                            </x-btn>
+                        @canany(['update', 'delete'], $showcase)
+                            <div class="dropdown position-relative z-2">
+                                <button type="button"
+                                        class="btn btn-link btn-sm text-body-secondary text-decoration-none px-2"
+                                        data-bs-toggle="dropdown"
+                                        data-bs-config='{"popperConfig":{"strategy":"fixed"}}'
+                                        aria-expanded="false"
+                                        aria-label="Ações">
+                                    <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end">
+                                    @can('update', $showcase)
+                                        <li>
+                                            <button type="button" class="dropdown-item"
+                                                    wire:click="toggleActive('{{ $showcase->id }}')">
+                                                <i class="fa-solid {{ $showcase->is_active ? 'fa-toggle-off' : 'fa-toggle-on' }} fa-fw me-2" aria-hidden="true"></i>{{ $showcase->is_active ? 'Desativar' : 'Ativar' }}
+                                            </button>
+                                        </li>
+                                    @endcan
 
-                            @can('update', $showcase)
-                            <x-btn variant="secondary" outline size="sm"
-                                   wire:click="toggleActive('{{ $showcase->id }}')">
-                                {{ $showcase->is_active ? 'Desativar' : 'Ativar' }}
-                            </x-btn>
-                            @endcan
-
-                            @can('delete', $showcase)
-                            <x-btn variant="danger" outline size="sm"
-                                   wire:click="delete('{{ $showcase->id }}')"
-                                   wire:confirm="Excluir esta vitrine?">
-                                Excluir
-                            </x-btn>
-                            @endcan
-                        </div>
+                                    @can('delete', $showcase)
+                                        <li>
+                                            <button type="button" class="dropdown-item text-danger"
+                                                    wire:click="delete('{{ $showcase->id }}')"
+                                                    wire:confirm="Excluir esta vitrine?">
+                                                <i class="fa-solid fa-trash fa-fw me-2" aria-hidden="true"></i>Excluir
+                                            </button>
+                                        </li>
+                                    @endcan
+                                </ul>
+                            </div>
+                        @endcanany
                     </div>
                 @endforeach
             </div>

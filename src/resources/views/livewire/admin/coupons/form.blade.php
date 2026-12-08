@@ -1,27 +1,24 @@
 <div class="vstack gap-3">
     <x-page-header :title="$couponModel ? 'Editar cupom' : 'Novo cupom'" :subtitle="$tenant->name">
+        <x-slot:breadcrumb>
+            <li class="breadcrumb-item"><a href="{{ route('tenant.admin.coupons.index', ['tenant' => $tenant->slug]) }}">Cupons</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{ $couponModel ? $code : 'Novo' }}</li>
+        </x-slot:breadcrumb>
         <x-slot:actions>
             @if ($couponModel)
                 @can('delete', $couponModel)
                     <x-btn variant="danger" outline
                            wire:click="delete"
                            wire:confirm="Tem certeza que deseja excluir este cupom?">
+                        <x-slot:icon><i class="fa-solid fa-trash"></i></x-slot:icon>
                         Excluir
                     </x-btn>
                 @endcan
             @endif
-            <x-btn variant="secondary" outline
-                   :href="route('tenant.admin.coupons.index', ['tenant' => $tenant->slug])">
-                Voltar
-            </x-btn>
         </x-slot:actions>
     </x-page-header>
 
     <x-card>
-        @if (session('status'))
-            <div class="alert alert-success">{{ session('status') }}</div>
-        @endif
-
         <form wire:submit.prevent="save" class="row g-3">
             <div class="col-md-8">
                 <x-form-field name="code" label="Código" required
@@ -117,7 +114,9 @@
                 <x-form-field type="group" name="product_ids" label="Produtos válidos"
                               help="Opcional. Vazio, o cupom olha todos os itens.">
                     @if ($products->isEmpty())
-                        <div class="text-body-secondary small">Nenhum produto cadastrado.</div>
+                        <x-empty-state message="Nenhum produto cadastrado.">
+                            Crie um em <a href="{{ route('tenant.admin.products.index', ['tenant' => $tenant->slug]) }}">Produtos</a>.
+                        </x-empty-state>
                     @else
                         <div class="border rounded p-3 mh-300 overflow-y-auto">
                             @foreach ($products as $product)
@@ -137,7 +136,9 @@
                 <x-form-field type="group" name="category_ids" label="Categorias válidas"
                               help="Opcional. Com produtos e categorias, entra item que seja um dos produtos ou de uma das categorias.">
                     @if ($categories->isEmpty())
-                        <div class="text-body-secondary small">Nenhuma categoria cadastrada.</div>
+                        <x-empty-state message="Nenhuma categoria cadastrada.">
+                            Crie uma em <a href="{{ route('tenant.admin.categories.index', ['tenant' => $tenant->slug]) }}">Categorias</a>.
+                        </x-empty-state>
                     @else
                         <div class="row g-2">
                             @foreach ($categories as $category)

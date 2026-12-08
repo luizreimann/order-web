@@ -37,6 +37,8 @@ class Index extends Component
         $this->authorize('delete', $coupon);
 
         $coupon->delete();
+
+        session()->flash('status', 'Cupom excluído.');
     }
 
     protected function authorizeView(): void

@@ -4,9 +4,12 @@ namespace App\Livewire\Admin\Orders;
 
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
+use App\Exceptions\InsufficientStockException;
+use App\Exceptions\SchedulingException;
 use App\Livewire\Admin\Concerns\AuthorizesOnHydrate;
 use App\Models\Order;
 use App\Models\Tenant;
+use App\Services\OrderService;
 use Livewire\Component;
 
 class Index extends Component
@@ -33,6 +36,42 @@ class Index extends Component
     protected function authorizeView(): void
     {
         $this->authorize('viewAny', [Order::class, $this->tenant]);
+    }
+
+    public function setStatus(string $orderId, string $status, OrderService $orders): void
+    {
+        $order = Order::query()
+            ->forTenant($this->tenant->id)
+            ->whereKey($orderId)
+            ->firstOrFail();
+
+        $this->authorize('update', $order);
+
+        $next = OrderStatus::tryFrom($status);
+        $allowed = match ($order->status) {
+            OrderStatus::PENDING => [OrderStatus::CONFIRMED, OrderStatus::CANCELLED],
+            OrderStatus::CONFIRMED => [OrderStatus::DONE, OrderStatus::CANCELLED],
+            default => [],
+        };
+
+        if ($next === null || ! in_array($next, $allowed, true)) {
+            return;
+        }
+
+        try {
+            $orders->updateOrder($order, $next, $order->payment_status, $order->payment_method);
+        } catch (InsufficientStockException|SchedulingException $e) {
+            session()->flash('error', $e->getMessage());
+
+            return;
+        }
+
+        session()->flash('status', match ($next) {
+            OrderStatus::CONFIRMED => 'Pedido confirmado.',
+            OrderStatus::DONE => 'Pedido concluído.',
+            OrderStatus::CANCELLED => 'Pedido cancelado.',
+            default => 'Pedido atualizado.',
+        });
     }
 
     public function render()

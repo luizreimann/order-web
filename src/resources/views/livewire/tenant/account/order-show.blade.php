@@ -10,9 +10,15 @@
                     <x-page-header
                         :title="'Pedido #'.$order->number"
                         :subtitle="'Criado em '.$order->created_at->format('d/m/Y H:i')">
+                        <x-slot:breadcrumb>
+                            <li class="breadcrumb-item"><a href="{{ route('tenant.account', ['tenant' => $tenant->slug]) }}">Conta</a></li>
+                            <li class="breadcrumb-item"><a href="{{ route('tenant.account.orders', ['tenant' => $tenant->slug]) }}">Pedidos</a></li>
+                            <li class="breadcrumb-item active" aria-current="page">{{ $order->number }}</li>
+                        </x-slot:breadcrumb>
                         <x-slot:actions>
                             <x-btn variant="secondary" outline
                                    :href="route('tenant.account.orders.invoice', ['tenant' => $tenant->slug, 'orderId' => $order->id])">
+                                <x-slot:icon><i class="fa-solid fa-file-arrow-down"></i></x-slot:icon>
                                 Baixar fatura
                             </x-btn>
                         </x-slot:actions>

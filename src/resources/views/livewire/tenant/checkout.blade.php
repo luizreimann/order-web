@@ -121,18 +121,26 @@
                             <x-section-title>Como você quer receber?</x-section-title>
 
                             @if(count($this->fulfillmentTypes) > 1)
-                                <div class="d-flex flex-column gap-2" role="radiogroup" aria-label="Forma de recebimento">
-                                    @foreach($this->fulfillmentTypes as $type)
-                                        <label class="border rounded p-2 d-flex align-items-center justify-content-between">
-                                            <span class="fw-semibold">{{ $type->label() }}</span>
-                                            <input class="form-check-input" type="radio" name="fulfillment_type_choice"
-                                                   wire:model.live="fulfillment_type" value="{{ $type->value }}">
-                                        </label>
-                                    @endforeach
-                                </div>
-                                @error('fulfillment_type')
-                                    <div class="text-danger small">{{ $message }}</div>
-                                @enderror
+                                @php
+                                    $fulfillmentInvalid = $errors->has('fulfillment_type');
+                                    $fulfillmentAttrs = new \Illuminate\View\ComponentAttributeBag(array_filter([
+                                        'id' => 'fulfillmentChoices',
+                                        'role' => 'radiogroup',
+                                        'aria-label' => 'Forma de recebimento',
+                                        'aria-invalid' => $fulfillmentInvalid ? 'true' : null,
+                                    ]));
+                                @endphp
+                                <x-form-field type="group" name="fulfillment_type">
+                                    <div {{ $fulfillmentAttrs->class(['checkout-choice-group', 'is-invalid' => $fulfillmentInvalid]) }}>
+                                        @foreach($this->fulfillmentTypes as $type)
+                                            <label class="checkout-choice">
+                                                <span class="fw-semibold">{{ $type->label() }}</span>
+                                                <input class="form-check-input" type="radio" name="fulfillment_type_choice"
+                                                       wire:model.live="fulfillment_type" value="{{ $type->value }}">
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                </x-form-field>
                             @else
                                 <div class="text-body-secondary">{{ $this->fulfillmentTypes[0]->label() }}</div>
                             @endif
@@ -225,32 +233,44 @@
                         <div class="vstack gap-2">
                             <x-section-title>Método de pagamento</x-section-title>
 
-                            <div class="d-flex flex-column gap-2">
-                                @foreach($payment_methods as $m)
-                                    @php
-                                        $methodProvider = ($m['provider'] ?? null) ?: (\App\Enums\PaymentMethod::tryFrom((string) ($m['id'] ?? ''))?->provider());
-                                    @endphp
-                                    <label class="border rounded p-2 d-flex align-items-center justify-content-between">
-                                        <div>
-                                            <div class="fw-semibold">{{ ($m['label'] ?? '') ?: (\App\Enums\PaymentMethod::tryFrom((string) ($m['id'] ?? ''))?->label() ?? '') }}</div>
-                                            @if($methodProvider === 'mercadopago')
-                                                <div class="text-muted small">Mercado Pago</div>
-                                            @elseif($methodProvider === 'pagarme')
-                                                <div class="text-muted small">Pagar.me</div>
-                                            @endif
-                                        </div>
+                            @php
+                                $paymentInvalid = $errors->has('payment_method');
+                                $paymentAttrs = new \Illuminate\View\ComponentAttributeBag(array_filter([
+                                    'id' => 'paymentMethodChoices',
+                                    'role' => 'radiogroup',
+                                    'aria-label' => 'Método de pagamento',
+                                    'aria-invalid' => $paymentInvalid ? 'true' : null,
+                                ]));
+                            @endphp
+                            <x-form-field type="group" name="payment_method">
+                                    <div {{ $paymentAttrs->class(['checkout-choice-group', 'is-invalid' => $paymentInvalid]) }}>
+                                    @foreach($payment_methods as $m)
+                                        @php
+                                            $methodInstructions = trim((string) ($m['instructions'] ?? ''));
+                                            if (($m['id'] ?? null) === \App\Enums\PaymentMethod::PIX_MANUAL->value) {
+                                                $pixKey = data_get($m, 'config.pix_key');
+                                                if (is_string($pixKey) && trim($pixKey) !== '') {
+                                                    $suffix = 'Chave PIX: '.trim($pixKey);
+                                                    $methodInstructions = $methodInstructions !== '' ? ($methodInstructions."\n\n".$suffix) : $suffix;
+                                                }
+                                            }
+                                        @endphp
+                                        <label class="checkout-choice">
+                                            <div>
+                                                <div class="fw-semibold">{{ ($m['label'] ?? '') ?: (\App\Enums\PaymentMethod::tryFrom((string) ($m['id'] ?? ''))?->label() ?? '') }}</div>
+                                                @if($methodInstructions !== '')
+                                                    <div class="text-muted small pre-line">{{ $methodInstructions }}</div>
+                                                @endif
+                                            </div>
 
-                                        <input class="form-check-input" type="radio" name="payment_method_choice"
-                                               wire:model.live="payment_method"
-                                               value="{{ $m['id'] }}">
-                                    </label>
-                                @endforeach
-                            </div>
+                                            <input class="form-check-input" type="radio" name="payment_method_choice"
+                                                   wire:model.live="payment_method"
+                                                   value="{{ $m['id'] }}">
+                                        </label>
+                                    @endforeach
+                                </div>
+                            </x-form-field>
                         </div>
-
-                        @if($this->paymentInstructions)
-                            <div class="alert alert-info mt-3 pre-wrap">{{ $this->paymentInstructions }}</div>
-                        @endif
 
                         {{-- Card Payment Brick: só o ramo Mercado Pago. O container fica na página (o Livewire
                              só alterna a classe) e sob wire:ignore, para não perder o que foi digitado. --}}
@@ -300,26 +320,28 @@
                             </div>
                         @endif
 
-                        @if(!$isMp)
-                            <div class="d-grid mt-3">
+                        @if($isMp && !$isCard)
+                            <div class="alert alert-info mt-3 mb-0">
+                                Ao confirmar, o QR Code do Pix aparece aqui mesmo, pronto para escanear ou copiar.
+                                O comprovante vai para o e-mail informado acima.
+                            </div>
+                        @endif
+
+                        <div id="checkoutSubmitBar" class="checkout-submit-bar">
+                            <div class="checkout-submit-total">
+                                <span class="text-muted small">Total</span>
+                                <span class="fw-semibold" id="checkoutSubmitTotal">R$ {{ number_format($this->totalCents / 100, 2, ',', '.') }}</span>
+                            </div>
+                            @if(!$isMp)
                                 <x-btn wire:click="placeOrderManual" loading="placeOrderManual" :disabled="$this->shortfallCents > 0">
                                     Enviar pedido
                                 </x-btn>
-                            </div>
-                        @else
-                            @if(!$isCard)
-                                <div class="alert alert-info mt-3 mb-0">
-                                    Ao confirmar, o QR Code do Pix aparece aqui mesmo, pronto para escanear ou copiar.
-                                    O comprovante vai para o e-mail informado acima.
-                                </div>
-                            @endif
-
-                            <div class="d-grid mt-3">
+                            @else
                                 <x-btn id="mpPayButton" wire:click="payOnline" loading="payOnline" :disabled="$this->shortfallCents > 0">
                                     {{ $this->payActionLabel }}
                                 </x-btn>
-                            </div>
-                        @endif
+                            @endif
+                        </div>
 
                         @if($gatewayPublicKey)
                             <div wire:ignore>
@@ -1485,4 +1507,83 @@
 </script>
 @endpush
 @endif
+
+<style>
+    .checkout-choice-group {
+        border: var(--bs-border-width) solid var(--bs-border-color);
+        border-radius: var(--bs-card-border-radius, 0.75rem);
+        overflow: hidden;
+    }
+
+    .checkout-choice-group.is-invalid {
+        border-color: var(--bs-form-invalid-border-color);
+    }
+
+    .checkout-choice {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: .5rem;
+        width: 100%;
+        margin: 0;
+        padding: .5rem .75rem;
+    }
+
+    .checkout-choice + .checkout-choice {
+        border-top: var(--bs-border-width) solid var(--bs-border-color);
+    }
+
+    .checkout-submit-bar {
+        display: grid;
+        margin-top: 1rem;
+    }
+
+    .checkout-submit-total {
+        display: none;
+    }
+
+    @media (max-width: 991.98px) {
+        #paymentMethodChoices .checkout-choice {
+            width: 100%;
+        }
+
+        #paymentMethodChoices {
+            margin-right: 4.5rem;
+        }
+
+        .checkout-submit-bar {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 1030;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: .75rem;
+            margin-top: 0;
+            padding: .75rem 1rem;
+            background-color: var(--bs-body-bg);
+            border-top: 1px solid var(--bs-border-color);
+        }
+
+        .checkout-submit-total {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.2;
+        }
+
+        .checkout-submit-bar .btn {
+            flex: 1 1 auto;
+        }
+
+        #checkoutFormArea {
+            padding-bottom: 11rem;
+        }
+
+        a.whatsapp-float {
+            bottom: calc(6rem + 12px);
+        }
+    }
+</style>
 </div>

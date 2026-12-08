@@ -40,8 +40,8 @@ class OrderShow extends Component
     }
 
     /**
-     * O snapshot sobrevive ao logout e vem sem scope. A ficha não tem método
-     * de escrita: relê o cliente do guard e o pedido, e não usa `$this->customer`.
+     * O snapshot sobrevive ao logout e vem sem scope. A ficha não grava o
+     * pedido: relê o cliente do guard e o pedido, e não usa `$this->customer`.
      */
     public function render(SchedulingService $scheduling)
     {

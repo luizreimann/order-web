@@ -19,7 +19,7 @@ class AdminLayoutTest extends TestCase
 {
     use RefreshDatabase, RendersComponents;
 
-    /** [rótulo, caminho, ícone] — ordem do menu antes da refatoração */
+    /** [rótulo, caminho, ícone] — ordem do menu do painel */
     private const GOLDEN_LINKS = [
         ['Dashboard', '/tenant-a/admin', 'fa-solid fa-gauge'],
         ['Pedidos', '/tenant-a/admin/pedidos', 'fa-solid fa-receipt'],
@@ -30,22 +30,22 @@ class AdminLayoutTest extends TestCase
         ['Cupons', '/tenant-a/admin/cupons', 'fa-solid fa-ticket'],
         ['Informações', '/tenant-a/admin/informacoes', 'fa-solid fa-circle-info'],
         ['Aparência', '/tenant-a/admin/personalizacao', 'fa-solid fa-palette'],
-        ['Contato', '/tenant-a/admin/contato', 'fa-solid fa-phone'],
-        ['WhatsApp', '/tenant-a/admin/whatsapp', 'fa-brands fa-whatsapp'],
         ['Endereço', '/tenant-a/admin/endereco', 'fa-solid fa-location-dot'],
         ['Horários', '/tenant-a/admin/horarios', 'fa-solid fa-clock'],
+        ['SEO', '/tenant-a/admin/seo', 'fa-solid fa-magnifying-glass'],
+        ['URL/Slug', '/tenant-a/admin/configuracoes', 'fa-solid fa-link'],
+        ['Contato', '/tenant-a/admin/contato', 'fa-solid fa-phone'],
+        ['WhatsApp', '/tenant-a/admin/whatsapp', 'fa-brands fa-whatsapp'],
         ['Redes Sociais', '/tenant-a/admin/redes-sociais', 'fa-solid fa-share-nodes'],
         ['Entrega', '/tenant-a/admin/entrega', 'fa-solid fa-truck'],
         ['Agendamento', '/tenant-a/admin/agendamento', 'fa-solid fa-calendar-days'],
         ['Pagamentos', '/tenant-a/admin/pagamentos', 'fa-solid fa-credit-card'],
-        ['SEO', '/tenant-a/admin/seo', 'fa-solid fa-magnifying-glass'],
-        ['URL/Slug', '/tenant-a/admin/configuracoes', 'fa-solid fa-link'],
     ];
 
     /** Ids e seletores que resources/js/admin/*.js procura no markup. */
     private const JS_CONTRACT_IDS = [
         'themeToggleBtn', 'themeToggleIcon', 'themeToggleBtnMobile', 'themeToggleIconMobile',
-        'storeStatusBtn', 'storeStatusIcon', 'storeStatusBtnMobile', 'storeStatusIconMobile',
+        'storeStatusBtn', 'storeStatusIcon',
         'adminSidebarOffcanvas', 'liveToast', 'toastMessage',
     ];
 
@@ -54,7 +54,11 @@ class AdminLayoutTest extends TestCase
         parent::setUp();
 
         $this->withoutVite();
-        Tenant::factory()->create(['slug' => 'tenant-a', 'name' => 'Loja A']);
+        Tenant::factory()->create([
+            'slug' => 'tenant-a',
+            'name' => 'Loja A',
+            'settings' => ['business_hours' => ['enabled' => true, 'auto_close' => true, 'paused' => false]],
+        ]);
     }
 
     private function loginAdmin(): void
@@ -111,12 +115,26 @@ class AdminLayoutTest extends TestCase
         $html = $this->page();
 
         $this->assertStringContainsString('<title>Admin - Loja A</title>', $html);
-        $this->assertSame('Admin Fulano', trim($this->first($html, '//aside//div[contains(@class,"border-top")]/div[contains(@class,"small")]')->textContent));
-        $this->assertStringContainsString('Olá, Admin Fulano!', $html);
-        $this->assertStringContainsString('/tenant-a', $this->first($html, '//aside//a[@target="_blank"]')->getAttribute('href'));
+        $this->assertSame('Admin Fulano', trim($this->first($html, '//aside//*[contains(@class,"admin-account-name")]')->textContent));
+        $this->assertSame('Loja A', trim($this->first($html, '//aside//*[contains(@class,"admin-store-name")]')->textContent));
+        $this->assertSame('L', trim($this->first($html, '//aside//*[contains(@class,"admin-store-mark")]')->textContent));
+        $storeLink = $this->first($html, '//aside//a[@target="_blank"]');
+        $this->assertSame('/tenant-a', $storeLink->getAttribute('href'));
+        $this->assertSame('Ver loja', trim($storeLink->textContent));
+        $this->assertContains('flex-nowrap', $this->classes($this->first($html, '//aside//*[contains(@class,"admin-account")]')));
+        $logout = $this->first($html, '//aside//form[contains(@action,"/logout")]//button');
+        $this->assertSame('Sair', $logout->getAttribute('aria-label'));
+        $this->assertSame('', trim($logout->textContent));
+        $this->assertStringContainsString('fa-right-from-bracket', $this->first($html, '//aside//form//button//i')->getAttribute('class'));
+        $this->assertStringNotContainsString('Olá, Admin Fulano!', $html);
         $this->assertSame(2, $this->countNodes($html, '//form[contains(@action,"/tenant-a/admin/logout")]'));
         $this->assertSame(1, $this->countNodes($html, '//nav[contains(@class,"navbar")]//button[@data-bs-target="#adminSidebarOffcanvas"][@aria-controls="adminSidebarOffcanvas"]'));
         $this->assertSame(2, $this->countNodes($html, '//main | //div[@id="liveToast"]'), 'main + container de toast');
+        $main = $this->first($html, '//main');
+        $this->assertNotContains('container', $this->classes($main));
+        $this->assertMatchesRegularExpression('/<body class="bg-body-tertiary text-body">/', $html);
+        $this->assertDoesNotMatchRegularExpression('/<body class="bg-body[\s"]/', $html);
+        $this->assertSame(['card'], $this->classes($this->first($html, '//main//*['.$this->hasClass('card').']')));
     }
 
     public function test_every_id_and_selector_used_by_the_js_is_in_the_markup(): void
@@ -128,11 +146,14 @@ class AdminLayoutTest extends TestCase
             $this->assertSame(1, $this->countNodes($html, "//*[@id='{$id}']"), "#{$id} deve existir exatamente uma vez");
         }
         // o clique do toggle de status é delegado em [data-store-status-toggle] e usa data-store-status-url
-        $this->assertSame(2, $this->countNodes($html, '//button[@data-store-status-toggle][@data-store-status-url][@data-label-paused][@data-label-open]'));
+        $this->assertSame(1, $this->countNodes($html, '//button[@data-store-status-toggle][@data-store-status-url][@data-label-paused][@data-label-open]'));
         $this->assertSame('/tenant-a/admin/toggle-store-status', $this->first($html, '//button[@id="storeStatusBtn"]')->getAttribute('data-store-status-url'));
-        $this->assertSame(6, $this->countNodes($html, '//*[@data-bs-toggle="tooltip"]'));
+        $this->assertSame(0, $this->countNodes($html, '//*[@id="storeStatusBtnMobile" or @id="storeStatusIconMobile"]'));
+        $this->assertSame(5, $this->countNodes($html, '//*[@data-bs-toggle="tooltip"]'));
         $this->assertSame(1, $this->countNodes($html, '//meta[@name="csrf-token"]'));
         $this->assertSame(1, $this->countNodes($html, '//*[contains(@class,"toast-container")]'));
+        $this->assertSame(1, $this->countNodes($html, '//*[@id="requestLoader"]'));
+        $this->assertSame(1, $this->countNodes($html, '//*[@id="confirmModal"]'));
         $this->assertSame(1, $this->countNodes($html, '//*[contains(@class,"admin-shell")]'));
     }
 
@@ -149,9 +170,16 @@ class AdminLayoutTest extends TestCase
         foreach (['[data-store-status-toggle]', 'storeStatusUrl', 'labelPaused', 'labelOpen', '[data-bs-toggle="tooltip"]', 'livewire:navigated', '.toast-container', '.admin-shell', 'data-bs-theme', "'theme'", 'prefers-color-scheme'] as $needle) {
             $this->assertStringContainsString($needle, $js, $needle);
         }
+
+        $status = file_get_contents(dirname(__DIR__, 3).'/resources/js/admin/store-status.js');
+        $this->assertStringContainsString('A loja aparece fechada.', $status);
+        $this->assertStringContainsString('A loja aparece aberta.', $status);
+        $this->assertStringNotContainsString('Pedidos pausados', $status);
+        $this->assertStringNotContainsString('storeStatusBtnMobile', $status);
+        $this->assertStringNotContainsString('className', $status);
     }
 
-    public function test_active_route_highlights_the_link_and_opens_only_its_group(): void
+    public function test_active_route_highlights_only_that_link(): void
     {
         $this->loginAdmin();
         $html = $this->page('/tenant-a/admin/pedidos');
@@ -164,15 +192,7 @@ class AdminLayoutTest extends TestCase
             $this->assertSame(['Pedidos'], $active, $container);
         }
 
-        $suffixes = ['', 'Mobile'];
-        foreach ($suffixes as $s) {
-            $this->assertSame(1, $this->countNodes($html, "//div[@id='collapseOperacao{$s}' and {$this->hasClass('show')}]"));
-            $this->assertSame(1, $this->countNodes($html, "//button[@data-bs-target='#collapseOperacao{$s}' and {$this->hasClass('has-active')} and not({$this->hasClass('collapsed')})]"));
-            foreach (['Catalogo', 'Config'] as $closed) {
-                $this->assertSame(0, $this->countNodes($html, "//div[@id='collapse{$closed}{$s}' and {$this->hasClass('show')}]"));
-                $this->assertSame(1, $this->countNodes($html, "//button[@data-bs-target='#collapse{$closed}{$s}' and {$this->hasClass('collapsed')}]"));
-            }
-        }
+        $this->assertSame(0, $this->countNodes($html, '//*[contains(@class,"accordion") or contains(@id,"collapse")]'));
     }
 
     public function test_nested_route_keeps_the_parent_item_active(): void
@@ -185,25 +205,29 @@ class AdminLayoutTest extends TestCase
             $active[] = trim($a->textContent);
         }
         $this->assertSame(['Produtos'], $active);
-        $this->assertSame(1, $this->countNodes($html, "//div[@id='collapseCatalogo' and {$this->hasClass('show')}]"));
+        $this->assertSame(0, $this->countNodes($html, '//*[contains(@class,"accordion") or contains(@id,"collapse")]'));
     }
 
-    public function test_dashboard_is_active_on_its_own_and_every_group_starts_collapsed(): void
+    public function test_dashboard_is_active_on_its_own_and_the_menu_has_no_accordion(): void
     {
         $this->loginAdmin();
         $html = $this->page();
 
         $this->assertSame(['Dashboard'], array_map(fn ($a) => trim($a->textContent), iterator_to_array($this->xpath($html)->query("//aside//a[{$this->hasClass('active')}]"))));
-        $this->assertSame(0, $this->countNodes($html, '//aside//div[contains(@class,"accordion-collapse")][contains(@class,"show")]'));
+        $this->assertSame(0, $this->countNodes($html, '//*[contains(@class,"accordion") or contains(@id,"collapse")]'));
     }
 
-    public function test_config_group_opens_for_a_settings_page(): void
+    public function test_settings_page_highlights_its_own_link(): void
     {
         $this->loginAdmin();
         $html = $this->page('/tenant-a/admin/seo');
 
-        $this->assertSame(1, $this->countNodes($html, "//div[@id='collapseConfig' and {$this->hasClass('show')}]"));
-        $this->assertSame(1, $this->countNodes($html, "//aside//a[{$this->hasClass('active')}]"));
+        $active = [];
+        foreach ($this->xpath($html)->query("//aside//a[{$this->hasClass('active')}]") as $a) {
+            $active[] = trim($a->textContent);
+        }
+        $this->assertSame(['SEO'], $active);
+        $this->assertSame(0, $this->countNodes($html, '//*[contains(@id,"collapse")]'));
     }
 
     public function test_without_permission_protected_items_and_store_status_are_not_rendered(): void
@@ -218,7 +242,7 @@ class AdminLayoutTest extends TestCase
         $this->assertSame($golden, $this->links($html, '//div[@id="adminSidebarOffcanvas"]'));
         $this->assertStringNotContainsString('/tenant-a/admin/pagamentos', $html);
         $this->assertStringNotContainsString('/tenant-a/admin/configuracoes', $html);
-        $this->assertSame(0, $this->countNodes($html, '//*[@id="storeStatusBtn" or @id="storeStatusBtnMobile" or @data-store-status-toggle]'));
+        $this->assertSame(0, $this->countNodes($html, '//*[@id="storeStatusBtn" or @id="storeStatusIcon" or @data-store-status-toggle]'));
         // o link da loja e o resto do rodapé continuam
         $this->assertSame(2, $this->countNodes($html, '//a[@target="_blank"][@href="/tenant-a"]'));
         $this->assertSame(1, $this->countNodes($html, '//*[@id="themeToggleBtn"]'));
@@ -227,16 +251,18 @@ class AdminLayoutTest extends TestCase
     public function test_paused_store_renders_the_closed_state(): void
     {
         $this->loginAdmin();
-        Tenant::query()->where('slug', 'tenant-a')->update(['settings' => ['business_hours' => ['paused' => true]]]);
+        Tenant::query()->where('slug', 'tenant-a')->update([
+            'settings' => ['business_hours' => ['enabled' => true, 'auto_close' => true, 'paused' => true]],
+        ]);
 
         $html = $this->page();
 
-        foreach (['storeStatusBtn', 'storeStatusBtnMobile'] as $id) {
-            $btn = $this->first($html, "//button[@id='{$id}']");
-            $this->assertContains('btn-outline-danger', $this->classes($btn));
-            $this->assertSame('Loja fechada - Clique para abrir', $btn->getAttribute('title'));
-        }
-        $this->assertSame(2, $this->countNodes($html, '//i[contains(@class,"fa-lock") and not(contains(@class,"fa-lock-open"))]'));
+        $btn = $this->first($html, '//button[@id="storeStatusBtn"]');
+        $this->assertSame('Loja fechada - Clique para abrir', $btn->getAttribute('title'));
+        $this->assertStringContainsString('Pausar', $btn->textContent);
+        $this->assertStringContainsString('fa-lock', $this->first($html, '//i[@id="storeStatusIcon"]')->getAttribute('class'));
+        $this->assertStringNotContainsString('fa-lock-open', $this->first($html, '//i[@id="storeStatusIcon"]')->getAttribute('class'));
+        $this->assertSame(0, $this->countNodes($html, '//aside//*[@id="storeStatusBtn" or @data-store-status-toggle]'));
     }
 
     public function test_the_only_inline_script_is_the_early_theme_one_and_no_inline_css_remains(): void
@@ -250,6 +276,7 @@ class AdminLayoutTest extends TestCase
         $this->assertCount(1, $inline[1], 'só o script de tema no <head>');
         $this->assertStringContainsString("localStorage.getItem('theme')", $inline[1][0]);
         $this->assertStringContainsString('data-bs-theme', $inline[1][0]);
+        $this->assertStringNotContainsString('admin-sidebar', $inline[1][0]);
         $this->assertStringNotContainsString('admin-nav', $head, 'CSS do menu mora em resources/css/admin.css');
         $this->assertStringNotContainsString('onclick=', $html);
         $this->assertStringNotContainsString('toggleStoreStatus', $html);
@@ -276,6 +303,87 @@ class AdminLayoutTest extends TestCase
             ->assertOk()
             ->assertExactJson(['success' => true, 'paused' => true]);
 
-        $this->assertStringContainsString('btn-outline-danger', $this->first($this->page(), '//button[@id="storeStatusBtn"]')->getAttribute('class'));
+        $html = $this->page();
+        $btn = $this->first($html, '//button[@id="storeStatusBtn"]');
+        $this->assertStringContainsString('Pausar', $btn->textContent);
+        $this->assertStringContainsString('fa-lock', $this->first($html, '//i[@id="storeStatusIcon"]')->getAttribute('class'));
+        $this->assertStringNotContainsString('fa-lock-open', $this->first($html, '//i[@id="storeStatusIcon"]')->getAttribute('class'));
+    }
+
+    public function test_the_dark_strip_is_fixed_in_css_and_wraps_sidebar_bar_and_drawer(): void
+    {
+        $this->loginAdmin();
+        $html = $this->page();
+
+        foreach (['//aside', '//nav[contains(@class,"navbar")]', '//div[@id="adminSidebarOffcanvas"]'] as $chrome) {
+            $this->assertContains('admin-sidebar', $this->classes($this->first($html, $chrome)), $chrome);
+        }
+
+        $css = file_get_contents(resource_path('css/admin.css'));
+        $this->assertMatchesRegularExpression('/\.admin-sidebar\s*\{[^}]*background-color:\s*#141414/s', $css);
+        $this->assertMatchesRegularExpression('/\.admin-main\s*\{[^}]*background-color:\s*var\(--bs-tertiary-bg\)/s', $css);
+        $this->assertMatchesRegularExpression('/\.admin-main \.card\s*\{[^}]*--bs-card-bg:\s*var\(--bs-body-bg\)/s', $css);
+        $this->assertDoesNotMatchRegularExpression('/\.admin-main\s*\{[^}]*max-width\s*:/s', $css);
+        $this->assertMatchesRegularExpression('/\.admin-settings-column\s*\{[^}]*max-width:\s*40rem/s', $css);
+        $this->assertSame(1, substr_count($css, '40rem'));
+        $this->assertSame(0, $this->countNodes($html, '//*['.$this->hasClass('admin-settings-column').']'));
+        foreach (['bg-black', 'bg-dark', 'bg-white', 'text-dark', 'text-white'] as $class) {
+            $this->assertDoesNotMatchRegularExpression('/(?<![\w-])'.preg_quote($class, '/').'(?![\w-])/', $css);
+        }
+        $this->assertMatchesRegularExpression('/\.admin-store-name\s*\{[^}]*color:\s*#fff/s', $css);
+        $this->assertMatchesRegularExpression('/\.admin-store-link\s*\{[^}]*color:\s*#[0-9a-fA-F]{3,8}/s', $css);
+    }
+
+    public function test_pause_button_hides_when_the_schedule_does_not_block_orders(): void
+    {
+        $this->loginAdmin();
+        Tenant::query()->where('slug', 'tenant-a')->update([
+            'settings' => ['business_hours' => ['enabled' => true, 'auto_close' => false, 'paused' => true]],
+        ]);
+
+        $html = $this->page();
+
+        $this->assertSame(0, $this->countNodes($html, '//*[@id="storeStatusBtn" or @data-store-status-toggle]'));
+    }
+
+    public function test_dashboard_shows_the_store_and_pause_beside_the_title(): void
+    {
+        $this->loginAdmin();
+        $html = $this->page();
+
+        $this->assertSame(1, $this->countNodes($html, '//main//div[contains(@class,"justify-content-between")][.//h1[normalize-space()="Dashboard"]][.//button[@id="storeStatusBtn"]]'));
+        $this->assertSame(0, $this->countNodes($html, '//aside//*[@data-store-status-toggle]'));
+        $this->assertSame(0, $this->countNodes($html, '//div[@id="adminSidebarOffcanvas"]//*[@data-store-status-toggle]'));
+        $btn = $this->first($html, '//main//button[@id="storeStatusBtn"]');
+        $this->assertStringContainsString('Pausar', $btn->textContent);
+        $this->assertStringContainsString('fa-lock-open', $this->first($html, '//i[@id="storeStatusIcon"]')->getAttribute('class'));
+
+        $card = $this->first($html, '//main//*['.$this->hasClass('card').']');
+        $this->assertStringContainsString('Loja A', $card->textContent);
+        $this->assertStringContainsString('/tenant-a', $card->textContent);
+        $this->assertStringNotContainsString('Tenant', $card->textContent);
+        $this->assertStringNotContainsString('Em seguida: contadores reais', $html);
+        $this->assertStringNotContainsString('Em breve', $html);
+        $this->assertStringNotContainsString('Visão geral do tenant', $html);
+        $this->assertSame(1, $this->countNodes($html, '//main//*['.$this->hasClass('card').']'));
+
+        $php = file_get_contents(app_path('Livewire/Admin/Dashboard.php'));
+        $this->assertDoesNotMatchRegularExpression('/\b(Order|Product|Category)::/', $php);
+    }
+
+    public function test_sidebar_brand_uses_the_favicon_when_the_store_has_one(): void
+    {
+        $this->loginAdmin();
+        Tenant::query()->where('slug', 'tenant-a')->update([
+            'settings' => ['theme' => ['favicon_path' => 'tenants/a/favicon.png']],
+        ]);
+
+        $html = $this->page();
+
+        $this->assertStringContainsString(
+            'tenants/a/favicon.png',
+            $this->first($html, '//aside//img[contains(@class,"admin-store-mark")]')->getAttribute('src'),
+        );
+        $this->assertSame(0, $this->countNodes($html, '//aside//span[contains(@class,"admin-store-mark")]'));
     }
 }

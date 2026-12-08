@@ -1,41 +1,23 @@
 {{--
-    Botões do topo do menu admin (E4.3): abrir/fechar a loja (só com `toggleStoreStatus`) e "Ir
-    para a área do cliente". Usado na sidebar e no offcanvas.
+    Topo da faixa do painel: favicon (ou a inicial do nome), nome em branco e «Ver loja».
+    Não desenha Pausar. O mesmo markup vale na sidebar e no offcanvas.
 
-    <x-admin-store-actions />                     ids: storeStatusBtn / storeStatusIcon
-    <x-admin-store-actions mode="offcanvas" />    ids: storeStatusBtnMobile / storeStatusIconMobile
-
-    O JS (resources/js/admin/store-status.js) delega o clique em [data-store-status-toggle], faz
-    POST em data-store-status-url e troca classe/título/ícone usando data-label-* (os textos
-    nascem aqui, em um lugar só). Tooltips: data-bs-toggle="tooltip" (admin/tooltips.js).
+    O link abre /{slug} em outra aba e não passa pelo gate.
 --}}
-@props(['mode' => 'sidebar'])
 @php
-    $isPaused = (bool) data_get($currentTenant->settings, 'business_hours.paused', false);
-    $suffix = $mode === 'offcanvas' ? 'Mobile' : '';
-    $labelPaused = 'Loja fechada - Clique para abrir';
-    $labelOpen = 'Loja aberta - Clique para fechar';
+    $faviconPath = data_get($currentTenant->settings, 'theme.favicon_path');
+    $faviconUrl = $faviconPath ? \Illuminate\Support\Facades\Storage::url($faviconPath) : null;
+    $initial = mb_strtoupper(mb_substr((string) $currentTenant->name, 0, 1));
 @endphp
-@can('toggleStoreStatus', $currentTenant)
-<button type="button"
-        class="btn btn-outline-{{ $isPaused ? 'danger' : 'success' }} btn-sm d-flex align-items-center justify-content-center"
-        data-bs-toggle="tooltip"
-        data-bs-placement="bottom"
-        title="{{ $isPaused ? $labelPaused : $labelOpen }}"
-        data-store-status-toggle
-        data-store-status-url="{{ route('tenant.admin.toggle-store-status', ['tenant' => $currentTenant->slug], false) }}"
-        data-label-paused="{{ $labelPaused }}"
-        data-label-open="{{ $labelOpen }}"
-        id="storeStatusBtn{{ $suffix }}">
-    <i class="fa-solid fa-{{ $isPaused ? 'lock' : 'lock-open' }}" id="storeStatusIcon{{ $suffix }}"></i>
-</button>
-@endcan
+<div class="admin-store-brand d-flex align-items-center gap-2">
+    @if ($faviconUrl)
+        <img src="{{ $faviconUrl }}" alt="" class="admin-store-mark">
+    @else
+        <span class="admin-store-mark" aria-hidden="true">{{ $initial }}</span>
+    @endif
 
-<a href="/{{ $currentTenant->slug }}"
-   target="_blank"
-   class="btn btn-outline-primary btn-sm d-flex align-items-center justify-content-center"
-   data-bs-toggle="tooltip"
-   data-bs-placement="bottom"
-   title="Ir para a área do cliente">
-    <i class="fa-solid fa-arrow-up-right-from-square"></i>
-</a>
+    <div class="admin-store-copy">
+        <div class="admin-store-name text-truncate">{{ $currentTenant->name }}</div>
+        <a href="/{{ $currentTenant->slug }}" target="_blank" class="admin-store-link">Ver loja</a>
+    </div>
+</div>

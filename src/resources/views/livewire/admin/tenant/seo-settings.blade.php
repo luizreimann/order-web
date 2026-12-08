@@ -1,9 +1,5 @@
 <div class="vstack gap-3">
-    <x-page-header title="SEO" subtitle="Otimização para mecanismos de busca" />
-
-    @if (session('status'))
-        <div class="alert alert-success mb-0">{{ session('status') }}</div>
-    @endif
+    <x-page-header title="SEO" subtitle="Grava o título, a descrição e o Analytics da loja." />
 
     <div class="row g-3">
         <div class="col-lg-7">

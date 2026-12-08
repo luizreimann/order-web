@@ -7,6 +7,9 @@ import './carousel';
 import './schedule-calendar';
 import './phone-mask';
 import './cpf-mask';
+import { initLivewireUi } from './livewire-ui';
+
+initLivewireUi();
 
 // `bootstrap.bundle.min.js` é UMD: importado como módulo ele NÃO cria `window.bootstrap` (só registra a
 // data-api). O modal do Pix do checkout (script inline) precisa da CLASSE `Modal` para abri-lo por

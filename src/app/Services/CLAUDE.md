@@ -184,7 +184,7 @@ Rota com tenant (`POST /webhooks/{gateway}/{tenantId}`) autentica o secret desse
 
 `login($tenant, $phone)` normaliza com `Phone::normalizeOrNull`. Inválido lança `InvalidArgumentException`. `firstOrCreateByPhone` acha ou cria (nome e e-mail vazios, `is_active` true). Grava `session_token` novo (`hash('sha256', Str::random(60).time())`) e `last_login_at`. Um segundo login invalida o cookie anterior. Não consulta `is_active`: cliente desativado ganha token novo e o guard recusa na hora.
 
-Cookie `customer_session_{tenantId}`, 90 dias, path `/`, httpOnly, SameSite `lax`. `Secure` segue `session.secure`; se for null, liga em produção ou em request já https. `logout($tenant, $token)` zera `session_token` daquela loja. A tela de sair é o botão do `Index` da conta, que chama este método e enfileira `deleteCookie()`. Cookie de dispensar o popup: `login_popup_dismissed_{tenantId}`, 1 dia, mesmos atributos.
+Cookie `customer_session_{tenantId}`, 90 dias, path `/`, httpOnly, SameSite `lax`. `Secure` segue `session.secure`; se for null, liga em produção ou em request já https. `logout($tenant, $token)` zera `session_token` daquela loja. A tela de sair é o botão do menu Minha Conta (`logout()` em `AuthenticatesTenantCustomer`), que chama este método e enfileira `deleteCookie()`. Cookie de dispensar o popup: `login_popup_dismissed_{tenantId}`, 1 dia, mesmos atributos.
 
 `validateSessionToken` exige token, loja e `is_active`. O guard lê o cookie do request real e o tenant do `TenantContext`, não do snapshot. Memo só dentro do mesmo request, tenant e token. `forgetUser()` depois de login ou logout.
 

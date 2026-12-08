@@ -47,6 +47,7 @@ class Home extends Component
                         'slug' => $p->slug,
                         'price_cents' => (int) $p->price_cents,
                         'image_url' => $imagePath ? Storage::url($imagePath) : null,
+                        'out_of_stock' => $p->isOutOfStock(),
                     ];
                 })->all(),
             ];
@@ -63,6 +64,24 @@ class Home extends Component
             'bannerUrl' => $bannerUrl,
             'isOpen' => $isOpen,
             'deliveryInfo' => $deliveryInfo,
+            'aboutText' => $this->aboutText(),
         ]);
+    }
+
+    /**
+     * Texto da seção Sobre, lido de `settings.store` nesta renderização.
+     * Não é propriedade pública. Vazio, ou interruptor desligado, não entra na view.
+     */
+    private function aboutText(): ?string
+    {
+        $store = data_get($this->tenant->settings, 'store', []);
+        $description = data_get($store, 'full_description');
+        $text = is_string($description) ? trim($description) : '';
+
+        if ($text === '' || ! data_get($store, 'show_about', true)) {
+            return null;
+        }
+
+        return $text;
     }
 }

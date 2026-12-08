@@ -19,6 +19,7 @@ use Tests\TestCase;
  *  - checkout: o JS do Mercado Pago lê `getElementById` (nome/telefone/e-mail, Brick, PIX,
  *    card) e `input[name="payment_method_choice"]:checked`;
  *  - estoque: "Esgotado" desabilita botão e quantidade; o limite aparece na UI.
+ *  - popup de boas-vindas: a lista é pedidos e compra mais rápida, sem favoritos.
  */
 class StorefrontMarkupContractTest extends TestCase
 {
@@ -70,9 +71,10 @@ class StorefrontMarkupContractTest extends TestCase
         $this->assertSame(2, $this->countNodes($html, "//ul[contains(@class,'splide__list')]/li[contains(@class,'splide__slide')]"));
         // O card continua dentro do slide, com a imagem/corpo do produto.
         $this->assertSame(2, $this->countNodes($html, "//li[contains(@class,'splide__slide')]//div[contains(@class,'card') and contains(@class,'h-100')]/div[contains(@class,'card-body')]"));
-        // O modo lista não vira carrossel.
+        // O modo lista não vira carrossel: é a grade de card.
         $this->assertSame(1, $this->countNodes($html, "//div[contains(@class,'showcase-carousel')]"));
-        $this->assertSame(1, $this->countNodes($html, "//div[contains(@class,'list-group')]"));
+        $this->assertSame(0, $this->countNodes($html, "//div[contains(@class,'list-group')]"));
+        $this->assertGreaterThan(0, $this->countNodes($html, "//div[contains(@class,'row')]//div[contains(@class,'card')]"));
     }
 
     public function test_out_of_stock_product_disables_the_button_and_the_quantity(): void
@@ -99,7 +101,8 @@ class StorefrontMarkupContractTest extends TestCase
 
         $html = (string) $this->callLivewire($this->snapshotFor($page, 'tenant.product-show'), 'addToCart', [], ['qty' => 9])->json('components.0.effects.html');
         $this->assertStringContainsString('Só é possível adicionar mais 3 unidade(s)', $html);
-        $this->assertSame(1, $this->countNodes($html, "//div[contains(@class,'text-warning-emphasis')]"));
+        $this->assertSame(1, $this->countNodes($html, "//input[@id='qty' and contains(@class,'is-invalid')]"));
+        $this->assertSame(1, $this->countNodes($html, "//div[contains(@class,'invalid-feedback')]"));
     }
 
     public function test_cart_keeps_quantity_controls_and_the_over_stock_warning(): void
@@ -148,6 +151,23 @@ class StorefrontMarkupContractTest extends TestCase
         $this->assertSame(1, $this->countNodes($html, "//button[@id='mpPayButton' and ".$this->wire('wire:click', 'payOnline').']'));
         $this->assertStringContainsString('Pagar com PIX', $this->first($html, "//button[@id='mpPayButton']")->textContent);
         $this->assertSame(0, $this->countNodes($html, '//button['.$this->wire('wire:click', 'placeOrderManual').']'));
+    }
+
+    public function test_welcome_popup_lists_orders_and_a_faster_purchase_without_favorites(): void
+    {
+        $html = $this->get('/loja')->assertOk()->getContent();
+
+        $items = $this->xpath($html)->query(
+            "//h5[contains(@class,'modal-title') and contains(normalize-space(.), 'Bem-vindo')]/ancestor::div[".$this->hasClass('modal-content').']//ul/li'
+        );
+        $this->assertNotFalse($items);
+
+        $labels = [];
+        foreach ($items as $item) {
+            $labels[] = trim($item->textContent);
+        }
+
+        $this->assertSame(['Acompanhar seus pedidos', 'Comprar mais rápido'], $labels);
     }
 
     public function test_tenant_theme_still_reaches_the_shared_components(): void

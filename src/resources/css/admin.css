@@ -1,62 +1,313 @@
 /*
- * Layout do painel admin (E4.3): sidebar/offcanvas de <x-admin-nav>.
+ * Layout do painel admin: sidebar, barra do celular e offcanvas.
  * Importado por resources/js/admin.js (não entra no storefront).
  *
- * O Bootstrap faz o resto: aqui só variáveis do próprio Bootstrap (nav, accordion) e as
- * poucas regras que variável não expressa. Seletores com 2+ classes vencem o Bootstrap
- * sem depender da ordem dos <link>.
+ * A faixa é sempre escura, no tema claro e no escuro. A cor fica aqui,
+ * fora das classes de cor fixa. O miolo segue o tema: fundo terciário
+ * (--bs-tertiary-bg). O card do miolo fica em --bs-body-bg.
+ *
+ * Grupo aberto, sem acordeão. O rótulo é pequeno; o item usa o ícone do link.
+ * Seletores com 2+ classes vencem o Bootstrap sem depender da ordem dos <link>.
  */
 
-.admin-sidebar { min-width: 250px; }
+aside.admin-sidebar {
+    width: 16rem;
+    min-width: 16rem;
+    max-width: 16rem;
+    flex: 0 0 16rem;
+    overflow: hidden;
+}
+
+/* A página não rola: o miolo rola dentro da coluna. A faixa fica na altura da janela. */
+.admin-shell.min-vh-100 {
+    min-height: 0;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+}
+
+.admin-main-col {
+    min-height: 0;
+    overflow: hidden;
+}
+
+.admin-main {
+    min-height: 0;
+    overflow-y: auto;
+    background-color: var(--bs-tertiary-bg);
+}
+
+/* Superfície do card: a do corpo. O bg-body-tertiary do card muted tem !important. */
+.admin-main .card {
+    --bs-card-bg: var(--bs-body-bg);
+}
+
+.admin-shell .admin-sidebar {
+    background-color: #141414;
+    color: #fff;
+}
+
+
+.admin-sidebar-head,
+.admin-sidebar-foot {
+    position: relative;
+    z-index: 2;
+    flex: 0 0 auto;
+    background-color: #141414;
+}
+
+.admin-sidebar-head { padding: 1rem .75rem .85rem; }
+
+/* Cobre a fresta de 1px entre o topo/pé fixos e o miolo que rola. */
+.admin-sidebar-head::after,
+.admin-sidebar-foot::before {
+    content: "";
+    position: absolute;
+    right: 0;
+    left: 0;
+    height: 2px;
+    background-color: #141414;
+}
+
+.admin-sidebar-head::after { bottom: -1px; }
+
+.admin-sidebar-foot::before { top: -1px; }
+
+.admin-sidebar-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 0 .75rem;
+    scrollbar-width: none;
+    scroll-timeline: --admin-menu y;
+}
+
+.admin-sidebar-scroll::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+}
+
+.admin-sidebar-fade {
+    position: sticky;
+    z-index: 1;
+    height: 1.5rem;
+    margin-right: -.75rem;
+    margin-left: -.75rem;
+    pointer-events: none;
+}
+
+.admin-sidebar-fade-top {
+    top: 0;
+    margin-bottom: -1.5rem;
+    background: linear-gradient(#141414 0 2px, rgb(20 20 20 / 0));
+    opacity: 0;
+    animation: admin-fade-in linear both;
+    animation-timeline: --admin-menu;
+    animation-range: 0 12px;
+}
+
+.admin-sidebar-fade-bottom {
+    bottom: 0;
+    margin-top: -1.5rem;
+    background: linear-gradient(rgb(20 20 20 / 0), #141414);
+    opacity: 0;
+    animation: admin-fade-out linear both;
+    animation-timeline: --admin-menu;
+    animation-range: calc(100% - 12px) 100%;
+}
+
+@keyframes admin-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes admin-fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
+/* A linha inteira abre a ficha. A coluna de ações fica por cima do link. */
+.admin-row-link {
+    height: 1px;
+}
+
+.admin-row-link > td:not(.row-actions):not(.row-keep) {
+    height: 100%;
+    padding: 0;
+}
+
+.admin-row-link > td:not(.row-actions):not(.row-keep) > a.admin-cell-link {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    box-sizing: border-box;
+    height: 100%;
+    padding: .75rem .5rem;
+    color: inherit;
+    text-decoration: none;
+}
+
+.admin-row-link > td.row-actions {
+    position: relative;
+    z-index: 2;
+    vertical-align: middle;
+}
+
+/* O menu aberto fica acima da linha seguinte e sai da caixa da tabela. */
+.admin-main .table-responsive:has(.dropdown-menu.show) {
+    overflow: visible;
+}
+
+.admin-row-link:has(.dropdown-menu.show) {
+    position: relative;
+    z-index: 5;
+}
+
+.admin-main .dropdown-menu {
+    z-index: 1080;
+}
+
+.admin-sidebar-foot { padding: 1rem .75rem; }
+
+.admin-nav .nav-link {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.admin-shell .offcanvas.admin-sidebar {
+    --bs-offcanvas-width: 16rem;
+    --bs-offcanvas-bg: #141414;
+    --bs-offcanvas-color: #fff;
+}
+
+/* o X do Bootstrap é preto no tema claro; no escuro o próprio tema já o deixa claro */
+[data-bs-theme="light"] .admin-sidebar .btn-close {
+    filter: invert(1) grayscale(1);
+}
+
+.admin-sidebar .admin-chrome-btn {
+    color: #fff;
+    background-color: transparent;
+    border: 1px solid rgba(255, 255, 255, .28);
+    border-radius: 999px;
+}
+
+.admin-sidebar .admin-chrome-btn:hover,
+.admin-sidebar .admin-chrome-btn:focus {
+    color: #fff;
+    background-color: rgba(255, 255, 255, .08);
+    border-color: rgba(255, 255, 255, .45);
+}
+
+.admin-store-brand,
+.admin-store-copy,
+.admin-mobile-bar .d-flex { min-width: 0; }
+
+.admin-store-mark {
+    width: 2rem;
+    height: 2rem;
+    border-radius: .5rem;
+    background-color: var(--bs-primary);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    flex: 0 0 auto;
+    object-fit: cover;
+}
+
+.admin-store-name {
+    color: #fff;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.admin-store-link {
+    color: #bdbdbd;
+    font-size: .8rem;
+    text-decoration: none;
+}
+
+.admin-store-link:hover { color: #fff; }
+
+.admin-account {
+    border-top: 1px solid rgba(255, 255, 255, .12);
+    padding-top: .75rem;
+}
+
+.admin-account-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #e8e8e8;
+    font-size: .875rem;
+}
+
+.admin-main { padding: 1.5rem; }
+
+/* A barra de salvar gruda no pé do miolo. O fixed-bottom do Bootstrap começa em
+   left: 0 (z-index 1030) e cobre o pé da faixa. A partir de lg a barra começa
+   depois dos 16rem da sidebar; abaixo disso a faixa não está na tela. */
+@media (min-width: 992px) {
+    .admin-main .admin-save-bar.fixed-bottom {
+        left: 16rem;
+    }
+}
+
+/* Formulário de configuração. Lista, ficha e pagamento de pedido não usam esta classe. */
+.admin-settings-column {
+    width: 100%;
+    max-width: 40rem;
+}
+
+.admin-main-col { min-width: 0; }
 
 .admin-nav-divider {
     margin: .85rem 0;
-    border-top: 1px solid var(--bs-border-color);
+    border-top: 1px solid rgba(255, 255, 255, .12);
 }
 
-/* links: cor do corpo, sem mudar no hover; padding x do menu */
+/* links: claro sobre a faixa escura, sem mudar no hover; padding x do menu */
 .nav.admin-nav,
 .admin-nav .nav {
     --bs-nav-link-padding-x: .75rem;
-    --bs-nav-link-color: var(--bs-body-color);
-    --bs-nav-link-hover-color: var(--bs-body-color);
+    --bs-nav-link-color: #e6e6e6;
+    --bs-nav-link-hover-color: #fff;
+}
+
+.admin-nav .admin-nav-label {
+    margin: .35rem 0 .15rem;
+    padding: 0 .75rem;
+    font-size: .7rem;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: #9a9a9a;
 }
 
 /* itens dentro de um grupo: menores */
-.admin-nav .accordion-body {
+.admin-nav-group .nav {
     --bs-nav-link-padding-y: .35rem;
     --bs-nav-link-font-size: .9rem;
-    padding: 0 0 0 1rem;
 }
 
-/* grupo (accordion) sem caixa: fundo transparente, sem borda, botão do tamanho de um link.
-   `.admin-nav .admin-nav-accordion` (2 classes) e não só `.admin-nav-accordion`: o tema do tenant (inline,
-   depois deste CSS) também declara variáveis de `.accordion` (anel de foco), e este bloco tem de vencer. */
-.admin-nav .admin-nav-accordion {
-    --bs-accordion-bg: transparent;
-    --bs-accordion-border-width: 0;
-    --bs-accordion-btn-padding-x: .75rem;
-    --bs-accordion-btn-padding-y: .5rem;
-    --bs-accordion-btn-icon-width: .875rem;
-    --bs-accordion-btn-focus-box-shadow: none;
-    --bs-accordion-active-bg: transparent;
-    --bs-accordion-active-color: var(--bs-body-color);
-}
+.admin-nav .nav-link { border-radius: .5rem; }
 
-.admin-nav .nav-link,
-.admin-nav .accordion-button { border-radius: .5rem; }
+.admin-nav .nav-link:hover { background: rgba(255, 255, 255, .08); }
 
-.admin-nav .nav-link:hover,
-.admin-nav .accordion-button:hover { background: var(--bs-tertiary-bg); }
-
-/* destaque da rota atual */
+/* pílula da rota atual, na cor da loja.
+   Fica acima do degradê: o item selecionado não é cortado por ele. */
 .admin-nav .nav-link.active {
-    background: var(--bs-primary-bg-subtle);
-    color: var(--bs-primary-text-emphasis);
-    font-weight: 600;
-}
-.admin-nav .accordion-button.has-active {
-    color: var(--bs-primary-text-emphasis);
+    position: relative;
+    z-index: 2;
+    background: var(--bs-primary);
+    color: #fff;
     font-weight: 600;
 }
 

@@ -1,11 +1,5 @@
 <div class="vstack gap-3">
-    <x-page-header title="Configurações" subtitle="Ajustes gerais do tenant" />
-
-    @if (session('status'))
-        <div class="alert alert-success mb-0">
-            {{ session('status') }}
-        </div>
-    @endif
+    <x-page-header title="Configurações" subtitle="Grava o endereço público da loja." />
 
     <x-card>
         <form wire:submit.prevent="save" class="row g-3">
